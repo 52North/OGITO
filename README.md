@@ -116,7 +116,7 @@ Each project must registered in the project configuration (JSON) file. The locat
 | geocoder | configures geocoding background services, (optional, geocoding component is deactivated if not configured) | e.g. `{"baseUrl": "http://localhost:8080/geocode", "limit": 10, autoComplete": true}`, optional, ([see](#geocoder))| 
 |defaultVisibleLayers | list of layers that are visible by default when app is started | e.g `["Topographic Map (OSM)", "My Custom Layer"]` , optional |
 |ratingLayerLimits | overrides min and max values for rating sliders for a specific rating layer | e.g `"[{"layerName": "Rating", "min": 1, "max": 15}]`, optional, **Experimental**: this option is experimental and might be changed or removed in the future,  |
-|defaultBackgroundLayer | if `defaultBackgroundLayer: true` a OSM background layer is automatically added to the map; the map tiles are directly retrieved from OSM and not proxied via QGIS server | optional, **Experimental**: this option is experimental and might be changed or removed in the future |
+|defaultBackgroundLayer | list of default background layers (OpenStreetMap and/or external OGC WMS) added directly to the map - not proxied via QGIS Server - see [Default Background Layers](#default-background-layers) for the full property reference | optional, e.g. `[{"type": "OSM", "name": "OpenStreetMap"}]` |
 | requiredRole | restricts the project to users that have at least one of the listed roles (role names are compared against the current user's roles). If this property is **not set at all**, the project is shown to everyone (including anonymous users). If it **is set to an empty array**, the project is hidden from everyone except admins. Users with the configured `auth.adminRole` (see [application configuration](#app-configuration)) always see all projects regardless of this setting.| e.g `["admin", "surveyor"]`, or `[]` to restrict to admins only, optional. **This settings is UI-only convenience not actual access control; the actual access control must be established by the backend!!!**  |
 
 
@@ -162,6 +162,53 @@ Each project must registered in the project configuration (JSON) file. The locat
       "name": "Second OGITO Project",
       "qgisProjectFilename": "secondqgisproject.qgs",
       ...
+    }
+  ]
+  ```
+
+</details>
+
+#### Default Background Layers
+`defaultBackgroundLayer` is a list of background layers added directly to the map (not proxied via QGIS Server), each either the default OpenStreetMap layer or an external OGC WMS layer. Entries are grouped under a "Background" group in the layer panel and are **not visible by default** unless their `name` is also listed in `defaultVisibleLayers`.
+It is encouraged to use this mechanism for background layers instead of retrieving background layers proxied via QGIS Server. With the many request for loading the background layers QGIS Server could otherwise become a performance bottleneck.
+
+**OSM entry properties**
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `type` | String | Yes | Must be `"OSM"`. |
+| `name` | String | Yes | Display name shown in the layer panel. |
+| `legendURL` | String | No | URL of an image shown as this layer's legend in the layer panel. |
+
+**WMS entry properties**
+| Property | Type | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `type` | String | Yes | Must be `"WMS"`. |
+| `name` | String | Yes | Display name shown in the layer panel. |
+| `baseURL` | String | Yes | Base URL of the external WMS service. |
+| `layers` | Array of String | Yes | WMS layer names to request, combined into the request's `LAYERS` parameter. |
+| `attribution` | String | No | Attribution text shown for the layer. |
+| `params` | Object (String keys/values) | No | Additional WMS request URL parameters. |
+| `projection` | String | No | EPSG code the WMS service serves tiles in, e.g. `"EPSG:3857"`. |
+| `legendURL` | String | No | URL of an image shown as this layer's legend in the layer panel. |
+
+<details>
+  <summary>example defaultBackgroundLayer configuration</summary>
+
+  ```json
+  "defaultBackgroundLayer": [
+    {
+      "type": "OSM",
+      "name": "OpenStreetMap"
+    },
+    {
+      "type": "WMS",
+      "name": "Topographic Basemap",
+      "baseURL": "https://example.com/wms",
+      "layers": ["topo"],
+      "attribution": "© Example WMS Provider",
+      "params": {"TRANSPARENT": "true"},
+      "projection": "EPSG:3857",
+      "legendURL": "https://example.com/legend.png"
     }
   ]
   ```
