@@ -62,7 +62,8 @@ export interface KoboToolboxLayer{
 
 export interface OsmBackgroundLayerConfig{
   type: "OSM",
-  name: string
+  name: string,
+  legendURL?: string
 }
 
 export interface WmsBackgroundLayerConfig{
@@ -72,7 +73,8 @@ export interface WmsBackgroundLayerConfig{
   layers: string[],
   attribution?: string,
   params?: Record<string, string>,
-  projection?: string
+  projection?: string,
+  legendURL?: string
 }
 
 export type DefaultBackgroundLayerConfig = OsmBackgroundLayerConfig | WmsBackgroundLayerConfig;
@@ -126,7 +128,8 @@ export const KoboToolboxLayerCodec = t.type({
 
 export const OsmBackgroundLayerConfigCodec = t.type({
   type: t.literal("OSM"),
-  name: t.string
+  name: t.string,
+  legendURL: t.union([t.string, t.undefined])
 });
 
 export const WmsBackgroundLayerConfigCodec = t.type({
@@ -136,7 +139,8 @@ export const WmsBackgroundLayerConfigCodec = t.type({
   layers: t.array(t.string),
   attribution: t.union([t.string, t.undefined]),
   params: t.union([t.record(t.string, t.string), t.undefined]),
-  projection: t.union([t.string, t.undefined])
+  projection: t.union([t.string, t.undefined]),
+  legendURL: t.union([t.string, t.undefined])
 });
 
 export const DefaultBackgroundLayerConfigCodec = t.union([

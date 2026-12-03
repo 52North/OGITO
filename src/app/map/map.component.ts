@@ -852,7 +852,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 				backgroundLayer  = wmsLayer;
 			}
 
-			this.registerDefaultBackgroundLayer(backgroundLayer, config.name);
+			this.registerDefaultBackgroundLayer(backgroundLayer, config.name, config.legendURL);
 		});
 	}
 
@@ -870,7 +870,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 		return wmsLayer;
 	}
 
-	private registerDefaultBackgroundLayer(layer: TileLayer<any>, name: string) {
+	private registerDefaultBackgroundLayer(layer: TileLayer<any>, name: string, legendURL?: string) {
 		const defaultBackgroundGroupName = "Background";
 
 		const layerInfo: LayerInfo = {
@@ -880,6 +880,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 			geometryType: undefined,
 			removable: false,
 			vectorLayerType: "NONE",
+			legendUrl: legendURL,
 			legendLayer: undefined,
 			layerForNewFeatures: false,
 			layerForRanking: false,
