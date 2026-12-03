@@ -835,20 +835,21 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 	private addDefaultBackgroundLayer() {
 		/**
 		 * Adds every configured default background layer
-		 * (ProjectConfiguration.defaultBackgroundLayer) - each entry is either
-		 * the default OSM tile layer (type "OSM") or an external OGC WMS layer
-		 * (type "WMS", see createWMSBackgroundLayer()).
+		 * (ProjectConfiguration.defaultBackgroundLayer) - each entry is either the default OSM tile layer (type "OSM") or an external OGC WMS layer (type "WMS")
 		 */
 		this.loadedProject.defaultBackgroundLayer.forEach((config) => {
+			// not visible by default unless explicitly listed in the project's defaultVisibleLayers
+			const visible = this.loadedProject.defaultVisibleLayers?.includes(config.name) || false;
 			var backgroundLayer: TileLayer;
 			if (config.type === "OSM") {
 				const osmLayer = new TileLayer({
-					source: new OSM()
+					source: new OSM(),
+					visible
 				});
 				osmLayer.set("name", config.name);
 				backgroundLayer = osmLayer
 			} else if (config.type === "WMS") {
-				const wmsLayer = this.createWMSBackgroundLayer(config);
+				const wmsLayer = this.createWMSBackgroundLayer(config, visible);
 				backgroundLayer  = wmsLayer;
 			}
 
@@ -856,7 +857,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 		});
 	}
 
-	private createWMSBackgroundLayer(config: WmsBackgroundLayerConfig) : TileLayer<TileWMS> {
+	private createWMSBackgroundLayer(config: WmsBackgroundLayerConfig, visible: boolean) : TileLayer<TileWMS> {
 		const wmsSource = new TileWMS({
 			url: config.baseURL,
 			params: { ...(config.params ?? {}), LAYERS: config.layers.join(",") },
@@ -865,6 +866,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 		});
 		const wmsLayer = new TileLayer({
 			source: wmsSource,
+			visible
 		});
 		wmsLayer.set("name", config.name);
 		return wmsLayer;
@@ -887,7 +889,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 			onEdit: false,
 			onIdentify: false,
 			onRanking: false,
-			visible: true,
+			visible: layer.getVisible(),
 			isQueryable: false
 		}
 
