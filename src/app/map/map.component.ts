@@ -1,4 +1,4 @@
-import { ProjectConfiguration } from "./../config/project-config";
+import { ProjectConfiguration, WmsBackgroundLayerConfig } from "./../config/project-config";
 import { KoboToolboxLayersService } from "./kobotoolbox-utils/kobotoolbox-layers.service";
 import {
 	buildKoboToolboxFeatureInfoTable,
@@ -833,18 +833,51 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 
 
 	private addDefaultBackgroundLayer() {
-		const defaultBackgroundGroupName = "Background";
-		const defaultBackgroundLayerName = "Default (OpenStreetMap)";
-		const defaultBackgroundLayer = new TileLayer({
-			source: new OSM()
+		/**
+		 * Adds every configured default background layer
+		 * (ProjectConfiguration.defaultBackgroundLayer) - each entry is either
+		 * the default OSM tile layer (type "OSM") or an external OGC WMS layer
+		 * (type "WMS", see createWMSBackgroundLayer()).
+		 */
+		this.loadedProject.defaultBackgroundLayer.forEach((config) => {
+			var backgroundLayer: TileLayer;
+			if (config.type === "OSM") {
+				const osmLayer = new TileLayer({
+					source: new OSM()
+				});
+				osmLayer.set("name", config.name);
+				backgroundLayer = osmLayer
+			} else if (config.type === "WMS") {
+				const wmsLayer = this.createWMSBackgroundLayer(config);
+				backgroundLayer  = wmsLayer;
+			}
+
+			this.registerDefaultBackgroundLayer(backgroundLayer, config.name);
 		});
-		defaultBackgroundLayer.set("name", defaultBackgroundLayerName);
+	}
+
+	private createWMSBackgroundLayer(config: WmsBackgroundLayerConfig) : TileLayer<TileWMS> {
+		const wmsSource = new TileWMS({
+			url: config.baseURL,
+			params: { ...(config.params ?? {}), LAYERS: config.layers.join(",") },
+			attributions: config.attribution ? [config.attribution] : undefined,
+			projection: config.projection,
+		});
+		const wmsLayer = new TileLayer({
+			source: wmsSource,
+		});
+		wmsLayer.set("name", config.name);
+		return wmsLayer;
+	}
+
+	private registerDefaultBackgroundLayer(layer: TileLayer<any>, name: string) {
+		const defaultBackgroundGroupName = "Background";
 
 		const layerInfo: LayerInfo = {
-			layerName: defaultBackgroundLayer.get("name"),
-			layerTitle: defaultBackgroundLayer.get("name"),
+			layerName: name,
+			layerTitle: name,
 			fields: [],
-			geometryType: undefined,	
+			geometryType: undefined,
 			removable: false,
 			vectorLayerType: "NONE",
 			legendLayer: undefined,
@@ -857,8 +890,8 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 			isQueryable: false
 		}
 
-		if(this.findLayerinGroups(defaultBackgroundLayerName)) { // check if the default background layer is already in the groupsLayers variable, it could be the case if the project file contains a WMS layer with the same name as the default background layer
-			console.warn("Default background layer already exists in the project, do not add it again");
+		if(this.findLayerinGroups(name)) { // check if the default background layer is already in the groupsLayers variable, it could be the case if the project file contains a WMS layer with the same name as the default background layer
+			console.warn(`Default background layer "${name}" already exists in the project, do not add it again`);
 			return;
 		}
 
@@ -877,11 +910,11 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 		}
 		groupLayerInfo.layers.push(layerInfo);
 
-		this.addOWSLayerToLayerPanel(defaultBackgroundLayer.get("name"), defaultBackgroundLayer)
+		this.addOWSLayerToLayerPanel(name, layer)
 		this.loadedWmsLayers.unshift({
-			layerName: defaultBackgroundLayer.get("name"),
-			layerTitle: defaultBackgroundLayer.get("name"),
-			source: defaultBackgroundLayer.getSource(),
+			layerName: name,
+			layerTitle: name,
+			source: layer.getSource(),
 		});
 	}
 

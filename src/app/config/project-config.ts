@@ -41,7 +41,7 @@ export interface ProjectConfiguration{
     layerName: string,
     min: number, max: number
   }[],
-  defaultBackgroundLayer?: boolean
+  defaultBackgroundLayer?: DefaultBackgroundLayerConfig[]
   requiredRole?: string[]
   kobotoolbox_layer?: KoboToolboxLayer[]
 }
@@ -59,6 +59,23 @@ export interface KoboToolboxLayer{
   icon?: string,
   iconHeightPxl?: number
 }
+
+export interface OsmBackgroundLayerConfig{
+  type: "OSM",
+  name: string
+}
+
+export interface WmsBackgroundLayerConfig{
+  type: "WMS",
+  name: string,
+  baseURL: string,
+  layers: string[],
+  attribution?: string,
+  params?: Record<string, string>,
+  projection?: string
+}
+
+export type DefaultBackgroundLayerConfig = OsmBackgroundLayerConfig | WmsBackgroundLayerConfig;
 
 
 
@@ -107,6 +124,26 @@ export const KoboToolboxLayerCodec = t.type({
   iconHeightPxl: t.union([t.number, t.undefined])
 });
 
+export const OsmBackgroundLayerConfigCodec = t.type({
+  type: t.literal("OSM"),
+  name: t.string
+});
+
+export const WmsBackgroundLayerConfigCodec = t.type({
+  type: t.literal("WMS"),
+  name: t.string,
+  baseURL: t.string,
+  layers: t.array(t.string),
+  attribution: t.union([t.string, t.undefined]),
+  params: t.union([t.record(t.string, t.string), t.undefined]),
+  projection: t.union([t.string, t.undefined])
+});
+
+export const DefaultBackgroundLayerConfigCodec = t.union([
+  OsmBackgroundLayerConfigCodec,
+  WmsBackgroundLayerConfigCodec
+]);
+
 export const ProjectConfigurationCodec = t.type({
   name: t.string,
   qgisProjectFilename: t.string,
@@ -130,7 +167,7 @@ export const ProjectConfigurationCodec = t.type({
   customSketchLayerDefinitionsFiles: t.union([t.array(t.string), t.undefined]),
   customSketchLayerPoints: t.union([t.string, t.undefined]),
   ratingLayerLimits: t.union([t.array(RatingLimitCodec), t.undefined]),
-  defaultBackgroundLayer: t.union([t.boolean, t.undefined]),
+  defaultBackgroundLayer: t.union([t.array(DefaultBackgroundLayerConfigCodec), t.undefined]),
   requiredRole: t.union([t.array(t.string), t.undefined]),
   kobotoolbox_layer: t.union([t.array(KoboToolboxLayerCodec), t.undefined])
 });
