@@ -9,12 +9,14 @@ import {
 import { Observable, of as observableOf, Subscription } from "rxjs";
 import { CdkDragDrop, moveItemInArray } from "@angular/cdk/drag-drop";
 import { OpenLayersService } from "../open-layers.service";
+import { HttpClient } from "@angular/common/http";
 
 import { MatIconRegistry } from "@angular/material/icon";
 import { DomSanitizer } from "@angular/platform-browser";
 import { QuestionBase } from "../dynamic-form-questions/question-base";
 import { AppConstants } from "../app-constants";
 import { ProjectConfiguration } from "../config/project-config";
+import { AppconfigService } from "../config/appconfig.service";
 import { MatLegacyOptionSelectionChange as MatOptionSelectionChange } from "@angular/material/legacy-core";
 import { MatLegacySelectionListChange as MatSelectionListChange } from "@angular/material/legacy-list";
 import { GroupLayerInfo, LayerInfo } from "../map/map.component";
@@ -47,11 +49,16 @@ export class LayerPanelComponent implements OnInit, OnDestroy {
 	baseLayers = []; // WMS layers as background; layers; too ?
 	showLayerPanel$: Observable<boolean>;
 	selectedLayersOptions$: Observable<any>; // to keep the status of the layers in the layer panel
+	// cache of legend image src values per LayerInfo.legendUrl
+	// can be blob (legend graphic from QGIS Server backend) or URL (external legend graphic)
+	private legendImageUrls = new Map<string, string>();
 
 	constructor(
 		iconRegistry: MatIconRegistry,
 		sanitizer: DomSanitizer,
 		private openLayersService: OpenLayersService,
+		private http: HttpClient,
+		private config: AppconfigService,
 	) {}
 
 	dropExpansion(event: CdkDragDrop<string[]>) {
@@ -262,6 +269,52 @@ export class LayerPanelComponent implements OnInit, OnDestroy {
 	ngOnDestroy() {
 		this.showEditToolsSubscription.unsubscribe();
 		this.groupLayersSubscription.unsubscribe();
+		this.legendImageUrls.forEach((src, legendUrl) => {
+			if (src && src !== legendUrl) {
+				// only revoke blob URLs we created (not urls of external image graphics)
+				URL.revokeObjectURL(src);
+			}
+		});
+		this.legendImageUrls.clear();
+	}
+
+	/**
+	 * Lazily fetches a layer's legend image the first time its legend panel is opened 
+	 * 
+	 * required workaround to send auth header for legend graphics from QGIS Server backend
+	 * auth header is set by Angluar http service interceptor
+	 * no auth header is send for external legend graphics
+	 */
+	onLegendPanelOpened(layer: LayerInfo) {
+		const legendUrl = layer.legendUrl;
+		if (!legendUrl || this.legendImageUrls.has(legendUrl)) {
+			return;
+		}
+
+		//external legend graphic -> just use url
+		if (!this.isProtectedLegendUrl(legendUrl)) {
+			this.legendImageUrls.set(legendUrl, legendUrl);
+			return;
+		}
+
+		this.http.get(legendUrl, { responseType: "blob" }).subscribe({
+			next: (blob) => this.legendImageUrls.set(legendUrl, URL.createObjectURL(blob)),
+			error: (err) => console.error(`Failed to fetch legend image for ${layer.layerName}`, err),
+		});
+	}
+
+	/** The current <img> src for a layer's legend - undefined until
+	 * onLegendPanelOpened() has resolved it (or the layer has no legendUrl). */
+	getLegendImageSrc(layer: LayerInfo): string | undefined {
+		return layer.legendUrl ? this.legendImageUrls.get(layer.legendUrl) : undefined;
+	}
+
+	/**
+	 * only legend graphics from the QGIS Server backend are protected, external graphics not
+	 */
+	private isProtectedLegendUrl(url: string): boolean {
+		const qgisServerUrl = this.config.getAppConfig()?.qgisServerUrl;
+		return !!qgisServerUrl && url.startsWith(qgisServerUrl);
 	}
 
 	onSelectedChanged($event: MatSelectionListChange) {

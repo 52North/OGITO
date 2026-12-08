@@ -33,7 +33,7 @@
 							" [disabled]="
 								!layer.legendUrl &&
 								(!layer.legendLayer || layer.legendLayer.length === 0)
-							">
+							" (opened)="onLegendPanelOpened(layer)"> <!-- fetch legend graphic when panel is opened-->
 							<mat-expansion-panel-header>
 								<mat-panel-title>
 									<mat-selection-list>
@@ -78,7 +78,7 @@
 
 							<ng-container *ngIf="layer.legendUrl">
 								<div class="legend-image-wrapper">
-									<img [src]="layer.legendUrl" alt="Legend for {{ layer.layerName }}" />
+									<img [src]="getLegendImageSrc(layer)" alt="Legend for {{ layer.layerName }}" />
 								</div>
 							</ng-container>
 

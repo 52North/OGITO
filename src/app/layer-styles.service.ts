@@ -10,6 +10,7 @@ import { AppConstants } from "./app-constants";
 import { VectorLayerType } from "./map/map.component";
 import { KoboToolboxLayersService } from "./map/kobotoolbox-utils/kobotoolbox-layers.service";
 import { single } from "rxjs/operators";
+import { HttpClient } from "@angular/common/http";
 
 export interface LegendSymbol {
 	iconSrc: string;
@@ -47,6 +48,7 @@ export class LayerStyleService {
 		private customSketchLayerService: CustomSketchLayerService,
 		private config: AppconfigService,
 		private koboToolboxLayerService: KoboToolboxLayersService,
+		private http: HttpClient
 	) {
 		this.projectSelectedSubscription =
 			this.openlayersService.qgsProjectUrl$.subscribe(
@@ -83,35 +85,32 @@ export class LayerStyleService {
 
 			// 1. Fetch the JSON Legend to extract base64 symbols for the UI and the Map
 			try {
-				const jsonResponse = await fetch(legendJsonUrl);
-				if (jsonResponse.ok) {
-					const legendData = await jsonResponse.json();
+				const legendData: any = await this.http.get(legendJsonUrl).toPromise();
 
-					// QGIS JSON structure wraps symbols in 'nodes'
-					const targetNode =
-						legendData.nodes?.find((n: any) => n.title === layerName) ||
-						legendData.nodes?.[0];
+				// QGIS JSON structure wraps symbols in 'nodes'
+				const targetNode =
+					legendData?.nodes?.find((n: any) => n.title === layerName) ||
+					legendData?.nodes?.[0];
 
-					if (targetNode) {
-						// Scenario A: Categorized / Rule-based (Has a 'symbols' array)
-						if (targetNode.symbols && targetNode.symbols.length > 0) {
-							parsedSymbols = targetNode.symbols.map((sym: any) => ({
-								id: this.normalizeString(sym.title),
-								title: sym.title,
-								iconSrc: `data:image/png;base64,${sym.icon}`,
-							}));
-						}
-						// Scenario B: Single Symbol (Icon is directly on the node)
-						else if (targetNode.icon) {
-							isSingleSymbol = true;
-							parsedSymbols = [
-								{
-									title: targetNode.title || "default",
-									id: targetNode.title || "default",
-									iconSrc: `data:image/png;base64,${targetNode.icon}`,
-								},
-							];
-						}
+				if (targetNode) {
+					// Scenario A: Categorized / Rule-based (Has a 'symbols' array)
+					if (targetNode.symbols && targetNode.symbols.length > 0) {
+						parsedSymbols = targetNode.symbols.map((sym: any) => ({
+							id: this.normalizeString(sym.title),
+							title: sym.title,
+							iconSrc: `data:image/png;base64,${sym.icon}`,
+						}));
+					}
+					// Scenario B: Single Symbol (Icon is directly on the node)
+					else if (targetNode.icon) {
+						isSingleSymbol = true;
+						parsedSymbols = [
+							{
+								title: targetNode.title || "default",
+								id: targetNode.title || "default",
+								iconSrc: `data:image/png;base64,${targetNode.icon}`,
+							},
+						];
 					}
 				}
 			} catch (jsonErr) {
