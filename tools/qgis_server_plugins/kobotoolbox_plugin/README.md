@@ -59,6 +59,8 @@ Fetches that one attachment directly from KoboToolbox (`fetch_attachment()`) and
 * **Form versions/updates not handled**: labels and choices come from the current form version only - submissions made before a question was moved, renamed or deleted show raw paths/codes.
 * **No paging implemented**: no paging implement for retrieval of submission from KoboToolbox, max. number of submissions can be configured with `KOBO_REQUEST_LIMIT`
 * **Config per asset, not per OGITO layer**: `hiddenProperties` and `approvedSubmissionsOnly` are looked up by asset uid - if several layers use the same asset, all their settings are combined (union / any `true`).
+* **⚠ Docker: `projects.json` changes may not be picked up**: with `projects.json` bind-mounted as a single file, an edit saved by write-and-rename (most editors) is never seen by the running container - 
+  * always restart containers when changing `requiredRoles` config
 
 ## Files
 

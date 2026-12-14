@@ -102,3 +102,8 @@ This concept was chosen because the actual application data is contained in the 
 ### Production
 
 Integrate the script into a fcgi environment like Apache HTTP with mod_fcgi. Make sure dependencies are installed correctly.
+
+## Known limitations
+
+* **⚠ Docker: `projects.json` changes may not be picked up**: with `projects.json` bind-mounted as a single file, an edit saved by write-and-rename (most editors) is never seen by the running container - 
+  * always restart containers when changing `requiredRoles` config
