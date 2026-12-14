@@ -1,12 +1,15 @@
+import re
 from . import config
+
+# values end up in KoboToolbox API URL paths - restrict to plain identifier
+# characters so no "/", "?", "#" or ".." can alter the upstream request
+ASSET_UID_RE = re.compile(r"[A-Za-z0-9]+")
+ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class RequestValidationError(Exception):
-    """Raised by validate_request() when a request should be rejected.
-    Carries the HTTP status code and the error/message to respond with -
-    kobotoolbox_service.py just catches this and forwards status_code/error/
-    message to its own _respond_error(). Keeping the HTTP response shape out
-    of this module on purpose, so it stays about validation, not responses.
+    """
+    Raised by validate_request() when a request should be rejected.
     """
 
     def __init__(self, status_code, error, message=None):
@@ -22,19 +25,10 @@ def validate_request(params):
     parameter this plugin actually needs to operate, since it's used
     directly to call the KoboToolbox API.
 
-    Authorizing the request - matching &map against projects.json and
-    checking that `asset` is actually registered under it - now happens
-    upstream, in tools/project_authz's authorize.fcgi (see its
-    kobotoolbox_authz.py), before a request ever reaches this plugin. `map`
-    therefore stays an allowed parameter (the frontend still sends it, and
-    it's threaded into generated attachment proxy URLs - see
-    kobotoolbox_service.py and submissions_to_geojson.py's
-    build_attachment_proxy_url()) but is no longer required or validated
-    here.
-
     Returns the validated asset_uid on success. Raises
-    RequestValidationError(400, ...) if an unexpected parameter is present
-    or `asset` is missing.
+    RequestValidationError(400, ...) if an unexpected parameter is present,
+    `asset` is missing, or `asset`/`submission`/`attachment` contain
+    characters outside their allowed identifier format.
     """
     unexpected_params = set(params.keys()) - config.ALLOWED_PARAMS
     if unexpected_params:
@@ -45,5 +39,12 @@ def validate_request(params):
     asset_uid = params.get("ASSET")
     if not asset_uid:
         raise RequestValidationError(400, "Missing mandatory 'asset' parameter.")
+    if not ASSET_UID_RE.fullmatch(asset_uid):
+        raise RequestValidationError(400, "Invalid 'asset' parameter.")
+
+    for name in ("SUBMISSION", "ATTACHMENT"):
+        value = params.get(name)
+        if value and not ID_RE.fullmatch(value):
+            raise RequestValidationError(400, f"Invalid '{name.lower()}' parameter.")
 
     return asset_uid

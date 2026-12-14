@@ -85,7 +85,11 @@ def fetch_attachment(asset_uid, submission_id, attachment_id):
     a redirect) - for the QGIS Server plugin to proxy back to its own
     caller. Returns (content_bytes, content_type).
     """
-    url = f"{config.KOBO_URL}/api/v2/assets/{asset_uid}/data/{submission_id}/attachments/{attachment_id}/"
+    url = (
+        f"{config.KOBO_URL}/api/v2/assets/{quote(str(asset_uid), safe='')}"
+        f"/data/{quote(str(submission_id), safe='')}"
+        f"/attachments/{quote(str(attachment_id), safe='')}/"
+    )
     request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request) as response:
         content_type = response.headers.get("Content-Type", "application/octet-stream")
@@ -130,8 +134,16 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
     # ==========================================
     # 2. Fetch Form Schema & Build Label Map
     # ==========================================
+    # approvedSubmissionsOnly / hiddenProperties resolved up front: raises
+    # ProjectsConfigError (fail closed) before any KoboToolbox call if
+    # projects.json can't be loaded and no previously loaded copy exists
+    approved_only = projects_config.get_approved_submissions_only(asset_uid, log=log)
+    layer_hidden_properties = projects_config.get_hidden_properties(asset_uid, log=log)
+
+    asset_path = quote(str(asset_uid), safe='')
+
     log("Fetching form schema...")
-    asset_data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_uid}.json")
+    asset_data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_path}.json")
 
     # Resolve which translation index to read labels from
     translations = asset_data['content'].get('translations') or []
@@ -165,11 +177,15 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
     # with their enclosing group's label instead of silently overwriting each other.
     raw_label_entries = []  # (primary_id, short_name, label_text, parent_group_label)
     group_stack = []
+    schema_paths = set()
 
     for q in asset_data['content'].get('survey', []):
         q_type = str(q.get('type', ''))
         name = q.get('name')
         label_raw = q.get('label')
+
+        if q.get('$xpath', name):
+            schema_paths.add(q.get('$xpath', name))
 
         if q_type in ('end_group', 'end_repeat'):
             if group_stack:
@@ -212,6 +228,15 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
 
     other_leaf_names = {info["other_field"] for info in other_field_map.values()}
 
+    # combined once here (not per-row) - checked against the exact RAW field
+    # path inside flatten_fields(), before use_full_labels relabeling, so a
+    # configured technical field path (e.g. "respondent/age") is still
+    # correctly hidden even when the output uses full question labels
+    # instead (see resolve_display_key() below). Exact path only, no
+    # leaf-name fallback, so "age" never hides an unrelated "other/age".
+    hidden_properties = set(config.KOBO_HIDDEN_PROPERTIES) | layer_hidden_properties
+    matched_hidden_properties = set()
+
     def resolve_display_key(key, leaf_name):
         if use_full_labels:
             return question_labels.get(key) or question_labels.get(leaf_name) or key
@@ -237,6 +262,11 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
             # "Other" free-text fields are merged into their select field's label below,
             # so they are not emitted as standalone properties.
             if leaf_name in other_leaf_names:
+                continue
+
+            # dropped before relabeling (see hidden_properties above)
+            if key in hidden_properties:
+                matched_hidden_properties.add(key)
                 continue
 
             display_key = f"{prefix}{resolve_display_key(key, leaf_name)}"
@@ -309,11 +339,11 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
     # 3. Fetch Submissions Data
     # ==========================================
     log("Fetching submissions...")
-    data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_uid}/data.json?offset=0&limit={config.KOBO_REQUEST_LIMIT}")
+    data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_path}/data.json?offset=0&limit={config.KOBO_REQUEST_LIMIT}")
     submissions = data.get('results', [])
 
     # filter only approved submissions depending on project configuration
-    if projects_config.get_approved_submissions_only(asset_uid, log=log):
+    if approved_only:
         total = len(submissions)
         submissions = [
             s for s in submissions
@@ -360,14 +390,15 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         # C. Build Properties (recurses into repeat groups, see flatten_fields)
         properties = flatten_fields(row, att_map)
 
-        # D. Strip Kobo's internal "_"-prefixed metadata properties, keeping only
-        # "_id" and "_submission_time" (renamed to "id" and "submission_time"),
-        # and drop any additional configured properties.
+        # D. Strip Kobo's internal "_"-prefixed metadata properties, keeping
+        # only "_id" and "_submission_time" (renamed to "id" and
+        # "submission_time"). Configured hidden properties (hidden_properties
+        # above) are already dropped inside flatten_fields(), before
+        # relabeling - not repeated here.
         properties = {
             ('id' if k == '_id' else 'submission_time' if k == '_submission_time' else k): v
             for k, v in properties.items()
-            if (k in ('_id', '_submission_time') or not k.startswith('_'))
-            and k not in config.KOBO_HIDDEN_PROPERTIES
+            if k in ('_id', '_submission_time') or not k.startswith('_')
         }
 
         # E. Ensure "submission_time" is always the last property
@@ -380,6 +411,13 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
             "geometry": geom,
             "properties": properties
         })
+
+    # layer-configured entries only - global defaults like meta/deprecatedID
+    # legitimately appear in just some submissions/forms
+    unmatched = layer_hidden_properties - matched_hidden_properties - schema_paths
+    if unmatched:
+        log(f"Warning: hiddenProperties {sorted(unmatched)} match no field path of asset {asset_uid} "
+            "(exact raw paths like 'group/field' are required).")
 
     return {
         "type": "FeatureCollection",

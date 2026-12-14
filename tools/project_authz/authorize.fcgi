@@ -32,13 +32,20 @@ DEFAULT_ROLES_CLAIM = "https://ogito.app/roles"
 
 def load_projects(projects_json_path):
     """Loads and parses projects.json from the ogito app
-    Returns None (and logs a warning) if the file is missing or not valid JSON.
+    Returns None (and logs an error) if the file is missing, not valid JSON
+    or not a JSON array. Fails closed: the cache is dropped on any failure,
+    an older cached configuration is never used instead of the current file.
     """
+    def fail(reason):
+        _projects_cache["mtime"] = None
+        _projects_cache["projects"] = None
+        logging.error(reason)
+        return None
+
     try:
         mtime = os.path.getmtime(projects_json_path)
     except OSError as e:
-        logging.warning(f"could not stat {projects_json_path}: {e}")
-        return None
+        return fail(f"could not stat {projects_json_path}: {e}")
 
     if _projects_cache["mtime"] == mtime:
         return _projects_cache["projects"]
@@ -47,8 +54,10 @@ def load_projects(projects_json_path):
         with open(projects_json_path, "r", encoding="utf-8") as f:
             projects = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
-        logging.warning(f"could not read/parse {projects_json_path}: {e}")
-        return None
+        return fail(f"could not read/parse {projects_json_path}: {e}")
+
+    if not isinstance(projects, list):
+        return fail(f"{projects_json_path} is not a JSON array")
 
     _projects_cache["mtime"] = mtime
     _projects_cache["projects"] = projects
