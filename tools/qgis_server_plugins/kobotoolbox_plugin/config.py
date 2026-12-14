@@ -16,7 +16,8 @@ KOBO_REQUEST_LIMIT = int(
 
 # Properties to drop from the output besides the "_"-prefixed Kobo metadata.
 # Matched by exact raw field path only (e.g. "group/field"), never by leaf name.
-# Comma-separated if set via env, e.g. "meta/instanceID,formhub/uuid".
+# The env var (comma-separated, e.g. "group/field,other/field") is added to
+# the defaults, never replaces them - so defaults can't be dropped by accident.
 _DEFAULT_HIDDEN_PROPERTIES = [
     "meta/instanceID",
     "meta/deprecatedID",
@@ -24,10 +25,9 @@ _DEFAULT_HIDDEN_PROPERTIES = [
     "formhub/uuid",
     "deviceid",
 ]
-KOBO_HIDDEN_PROPERTIES = (
-    [p.strip() for p in os.environ["KOBO_HIDDEN_PROPERTIES"].split(",") if p.strip()]
-    if os.environ.get("KOBO_HIDDEN_PROPERTIES")
-    else _DEFAULT_HIDDEN_PROPERTIES
+KOBO_HIDDEN_PROPERTIES = sorted(
+    set(_DEFAULT_HIDDEN_PROPERTIES)
+    | {p.strip() for p in os.environ.get("KOBO_HIDDEN_PROPERTIES", "").split(",") if p.strip()}
 )
 
 # Filesystem path to a copy of assets/configuration/projects.json

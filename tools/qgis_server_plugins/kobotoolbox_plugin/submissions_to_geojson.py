@@ -165,9 +165,9 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         if l_name and c_name is not None:
             label_map.setdefault(l_name, {})[str(c_name)] = c_label
 
-    # Build Question to List Map: {question_xpath_or_name: list_name}
-    # Build Other-Text Map: {select_question_name: {"other_code": code, "other_field": other_question_name}}
-    # Build Question Label Map: {question_xpath_or_name: real, disambiguated question label}
+    # Build Question to List Map: {question_path: list_name}
+    # Build Other-Text Map: {select_question_path: {"other_code": code, "other_field": other_question_path}}
+    # Build Question Label Map: {question_path: real, disambiguated question label}
     question_to_list = {}
     other_field_map = {}
 
@@ -175,29 +175,35 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
     # the same wording (e.g. "Kommentar" repeated in several groups). Collect one
     # entry per question first, so colliding labels can be disambiguated afterwards
     # with their enclosing group's label instead of silently overwriting each other.
-    raw_label_entries = []  # (primary_id, short_name, label_text, parent_group_label)
+    # All lookups below are keyed by the question's full data path ($xpath,
+    # e.g. "qualify/type") only - never by short name / leaf name, so a field
+    # can't pick up another group's label, choice list or "other" text. A
+    # data field without an exact match keeps its raw path and raw codes.
+    raw_label_entries = []  # (path, label_text, parent_group_label)
     group_stack = []
     schema_paths = set()
+    name_to_paths = {}  # short name -> full paths, to resolve ${name} references
+    other_candidates = []  # (other_text_path, relevant expression)
 
     for q in asset_data['content'].get('survey', []):
         q_type = str(q.get('type', ''))
         name = q.get('name')
         label_raw = q.get('label')
+        path = q.get('$xpath', name)
 
-        if q.get('$xpath', name):
-            schema_paths.add(q.get('$xpath', name))
+        if path:
+            schema_paths.add(path)
+            if name:
+                name_to_paths.setdefault(name, set()).add(path)
 
         if q_type in ('end_group', 'end_repeat'):
             if group_stack:
                 group_stack.pop()
             continue
 
-        if label_raw:
-            label_text = get_label_string(label_raw, lang_index)
-            primary_id = q.get('$xpath', name)
-            if primary_id:
-                parent_group_label = group_stack[-1] if group_stack else None
-                raw_label_entries.append((primary_id, name, label_text, parent_group_label))
+        if label_raw and path:
+            parent_group_label = group_stack[-1] if group_stack else None
+            raw_label_entries.append((path, get_label_string(label_raw, lang_index), parent_group_label))
 
         if q_type in ('begin_group', 'begin_repeat'):
             group_stack.append(get_label_string(label_raw, lang_index) if label_raw else (name or ''))
@@ -209,24 +215,27 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
             if not list_name and ' ' in q_type:
                 list_name = q_type.split(' ', 1)[1]
 
-            if list_name:
-                # Match the exact data column name ($xpath) which Kobo uses for grouped questions
-                xpath = q.get('$xpath', q.get('name'))
-                if xpath:
-                    question_to_list[xpath] = list_name
-                # Fallback to just the short name
-                if name:
-                    question_to_list[name] = list_name
+            if list_name and path:
+                question_to_list[path] = list_name
 
-        elif q_type == 'text' and name and name.endswith('_other'):
-            # Link "Other" free-text fields to the specific option code that reveals them,
-            # e.g. relevant="${develop} = '3' and selected(${develop},'6')"
-            match = OTHER_RELEVANT_RE.search(q.get('relevant') or '')
-            if match:
-                select_name, other_code = match.group(1), match.group(2)
-                other_field_map[select_name] = {"other_code": other_code, "other_field": name}
+        elif q_type == 'text' and name and name.endswith('_other') and path:
+            other_candidates.append((path, q.get('relevant') or ''))
 
-    other_leaf_names = {info["other_field"] for info in other_field_map.values()}
+    # Link "Other" free-text fields to the select (by full path) and option code
+    # that reveals them, e.g. relevant="${develop} = '3' and selected(${develop},'6')".
+    # ${name} is resolved to the select's full path; ambiguous names are skipped.
+    for other_path, relevant in other_candidates:
+        match = OTHER_RELEVANT_RE.search(relevant)
+        if not match:
+            continue
+        select_name, other_code = match.group(1), match.group(2)
+        select_paths = name_to_paths.get(select_name, set())
+        if len(select_paths) != 1:
+            log(f"Warning: cannot resolve ${{{select_name}}} in relevant of {other_path} to a unique question.")
+            continue
+        other_field_map[next(iter(select_paths))] = {"other_code": other_code, "other_field": other_path}
+
+    other_field_paths = {info["other_field"] for info in other_field_map.values()}
 
     # combined once here (not per-row) - checked against the exact RAW field
     # path inside flatten_fields(), before use_full_labels relabeling, so a
@@ -237,9 +246,9 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
     hidden_properties = set(config.KOBO_HIDDEN_PROPERTIES) | layer_hidden_properties
     matched_hidden_properties = set()
 
-    def resolve_display_key(key, leaf_name):
+    def resolve_display_key(key):
         if use_full_labels:
-            return question_labels.get(key) or question_labels.get(leaf_name) or key
+            return question_labels.get(key, key)
         return key
 
     def flatten_fields(fields, att_map, prefix=""):
@@ -251,17 +260,14 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         (e.g. "Haushaltsmitglied_1/Alter", "Haushaltsmitglied_2/Alter").
         """
         result = {}
-        leaf_to_fullkey = {key.split('/')[-1]: key for key in fields.keys()}
 
         for key, val in fields.items():
             if key == '_geolocation':
                 continue
 
-            leaf_name = key.split('/')[-1]
-
             # "Other" free-text fields are merged into their select field's label below,
             # so they are not emitted as standalone properties.
-            if leaf_name in other_leaf_names:
+            if key in other_field_paths:
                 continue
 
             # dropped before relabeling (see hidden_properties above)
@@ -269,7 +275,7 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
                 matched_hidden_properties.add(key)
                 continue
 
-            display_key = f"{prefix}{resolve_display_key(key, leaf_name)}"
+            display_key = f"{prefix}{resolve_display_key(key)}"
 
             # Repeat group: a list of one answer-dict per repetition
             if isinstance(val, list) and val and all(isinstance(item, dict) for item in val):
@@ -283,20 +289,18 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
                 continue
 
             # 2. Label Mapping: Replace the raw technical code(s) with the actual label(s)
-            # Check both the exact full path and the isolated leaf node name
-            list_name = question_to_list.get(key) or question_to_list.get(leaf_name)
+            list_name = question_to_list.get(key)
 
             if list_name and val is not None and list_name in label_map:
                 val_str = str(val)
                 codes = val_str.split(' ') if ' ' in val_str else [val_str]
-                other_info = other_field_map.get(leaf_name)
+                other_info = other_field_map.get(key)
 
                 labels = []
                 for code in codes:
                     label_text = label_map[list_name].get(code, code)
                     if other_info and code == other_info["other_code"]:
-                        other_key = leaf_to_fullkey.get(other_info["other_field"])
-                        other_val = fields.get(other_key) if other_key else None
+                        other_val = fields.get(other_info["other_field"])
                         if other_val:
                             label_text = f"{label_text}: {other_val}"
                     labels.append(label_text)
@@ -310,12 +314,12 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
 
     # Disambiguate: only touch labels that actually collide across different questions.
     label_to_ids = {}
-    for primary_id, _, label_text, _ in raw_label_entries:
+    for primary_id, label_text, _ in raw_label_entries:
         label_to_ids.setdefault(label_text, set()).add(primary_id)
 
     question_labels = {}
     claimed_labels = {}  # final display label -> primary_id that owns it
-    for primary_id, name, label_text, parent_group_label in raw_label_entries:
+    for primary_id, label_text, parent_group_label in raw_label_entries:
         if len(label_to_ids[label_text]) > 1 and parent_group_label:
             display_label = f"{parent_group_label}: {label_text}"
         else:
@@ -332,8 +336,6 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         claimed_labels[final_label] = primary_id
 
         question_labels[primary_id] = final_label
-        if name:
-            question_labels[name] = final_label
 
     # ==========================================
     # 3. Fetch Submissions Data
