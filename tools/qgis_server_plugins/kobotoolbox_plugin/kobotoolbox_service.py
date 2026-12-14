@@ -103,7 +103,7 @@ class KoboToolboxService(QgsService):
                 config.LOG_TAG,
                 Qgis.Critical,
             )
-            self._respond_error(response, 500, "Failed to fetch KoboToolbox submissions.", str(e))
+            self._respond_error(response, 500, "Failed to fetch KoboToolbox submissions.")
             return
 
         response.setStatusCode(200)
@@ -116,7 +116,12 @@ class KoboToolboxService(QgsService):
         except urllib.error.HTTPError as e:
             # propagate KoboToolbox's own status (e.g. a real 404) instead of
             # always reporting 500 for what might just be a bad id
-            self._respond_error(response, e.code, "KoboToolbox rejected the attachment request.", str(e))
+            QgsMessageLog.logMessage(
+                f"KoboToolbox rejected attachment request (asset={asset_uid}, submission={submission_id}, attachment={attachment_id}): {e}",
+                config.LOG_TAG,
+                Qgis.Warning,
+            )
+            self._respond_error(response, e.code, "KoboToolbox rejected the attachment request.")
             return
         except Exception as e:
             if is_timeout(e):
@@ -127,7 +132,7 @@ class KoboToolboxService(QgsService):
                 config.LOG_TAG,
                 Qgis.Critical,
             )
-            self._respond_error(response, 500, "Failed to fetch KoboToolbox attachment.", str(e))
+            self._respond_error(response, 500, "Failed to fetch KoboToolbox attachment.")
             return
 
         response.setStatusCode(200)
