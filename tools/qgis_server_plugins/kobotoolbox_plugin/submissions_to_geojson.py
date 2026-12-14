@@ -15,7 +15,7 @@ try:
     from . import projects_config
 except ImportError:
     import config
-    import tools.qgis_server_plugins.kobotoolbox_plugin.projects_config as projects_config
+    import projects_config
 
 headers = {"Authorization": f"Token {config.KOBO_API_KEY}"}
 

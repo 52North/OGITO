@@ -50,7 +50,14 @@ Fetches that one attachment directly from KoboToolbox (`fetch_attachment()`) and
 * **`OGITO_PROJECTS_JSON_PATH`**: filesystem path to a copy of the OGITO client's `src/assets/configuration/projects.json` mounted into this container, falling back to `/etc/ogito/projects.json` if unset. Used **only** by `projects_config.py` to look up per-layer display-filtering config (`approvedSubmissionsOnly`, `hiddenProperties`) by asset uid - this is a plain configuration lookup, not an authorization check, so it doesn't reintroduce the `(map, asset)` authorization concern that moved to `tools/project_authz`.
 * **`ALLOWED_PARAMS`**, **`LOG_TAG`**: the request-shape allowlist and the shared QGIS Server log tag - plain constants, not env-backed.
 
-`kobotoolbox_service.py` and `request_validation.py` always `from . import config` (fine - they're only ever loaded as part of this package by QGIS Server). `submissions_to_geojson.py` falls back to a plain `import config` if the relative import fails, since it also still runs standalone (`python3 submissions_to_geojson.py`), where there's no parent package for a relative import to resolve against.
+`kobotoolbox_service.py` and `request_validation.py` always `from . import config` (fine - they're only ever loaded as part of this package by QGIS Server). `submissions_to_geojson.py` and `projects_config.py` fall back to plain imports (`import config`, `import projects_config`) if the relative import fails, since the script also still runs standalone, where there's no parent package for a relative import to resolve against.
+
+Standalone CLI run (from any directory - Python puts the script's own folder on the import path):
+```
+KOBO_URL=... KOBO_API_KEY=... OGITO_PROJECTS_JSON_PATH=src/assets/configuration/projects.json \
+  python3 tools/qgis_server_plugins/kobotoolbox_plugin/submissions_to_geojson.py
+```
+`OGITO_PROJECTS_JSON_PATH` must point to a readable `projects.json` (default `/etc/ogito/projects.json` usually doesn't exist outside the container) - the CLI applies the same `hiddenProperties`/`approvedSubmissionsOnly` config and fails without it. Fill in `KOBO_ASSET_UID` in `main()` first.
 
 ## Known limitations
 
