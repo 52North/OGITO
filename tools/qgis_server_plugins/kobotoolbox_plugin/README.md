@@ -32,13 +32,17 @@ Any attachment field (e.g. a photo upload question) is **not** exposed as KoboTo
 ```
 (relative to whatever base URL the GeoJSON itself was requested from). This keeps the KoboToolbox token server-side only - clients never see or need it.
 
-On failure (the KoboToolbox API unreachable, an invalid token, or an unknown asset uid), responds with `500` and a small JSON error body instead of raising, and logs the full traceback to the QGIS Server log under the `KoboToolboxService` tag.
+On failure, responds with a small JSON error body (no internal details) and logs the details to the QGIS Server log under the `KoboToolboxService` tag. Status codes, the same for both modes:
+* `404` - KoboToolbox doesn't know the asset/submission/attachment
+* `502` - any other KoboToolbox error, incl. `401`/`403` from an invalid server token (never passed on as-is, so a client can't mistake it for its own login failing)
+* `504` - KoboToolbox didn't respond within `KOBO_TIMEOUT`
+* `500` - anything else (e.g. `projects.json` unavailable, KoboToolbox unreachable)
 
 ### `&map=<path>&asset=<uid>&submission=<submission id>&attachment=<attachment id>` - attachment proxy
 
 Fetches that one attachment directly from KoboToolbox (`fetch_attachment()`) and streams its raw bytes back with its real `Content-Type` (e.g. `image/jpeg`) - verified live with a real photo attachment (1.4 MB JPEG, byte-for-byte and content-type identical to fetching it directly).
 
-`submission` and `attachment` must be given together - one without the other is `400 Bad Request`. A KoboToolbox-side error (e.g. an attachment id that doesn't exist, real `404`) is propagated through with its real status code rather than reported as a generic `500`.
+`submission` and `attachment` must be given together - one without the other is `400 Bad Request`. KoboToolbox errors are mapped as described above (e.g. an attachment id that doesn't exist → `404`).
 
 ## Configuration
 
@@ -66,6 +70,7 @@ KOBO_URL=... KOBO_API_KEY=... OGITO_PROJECTS_JSON_PATH=src/assets/configuration/
 * **Form versions/updates not handled**: labels and choices come from the current form version only - submissions made before a question was moved, renamed or deleted show raw paths/codes.
 * **No paging implemented**: no paging implement for retrieval of submission from KoboToolbox, max. number of submissions can be configured with `KOBO_REQUEST_LIMIT`
 * **Config per asset, not per OGITO layer**: `hiddenProperties` and `approvedSubmissionsOnly` are looked up by asset uid - if several layers use the same asset, all their settings are combined (union / any `true`).
+* **⚠ Attachments are always retrievable**: the attachment proxy (`&submission=…&attachment=…`) does not apply `approvedSubmissionsOnly` or `hiddenProperties` - any attachment of an allowed asset can be fetched directly by its ids (numeric, guessable), even if the GeoJSON hides its submission or field.
 * **⚠ Docker: `projects.json` changes may not be picked up**: with `projects.json` bind-mounted as a single file, an edit saved by write-and-rename (most editors) is never seen by the running container - 
   * always restart containers when changing `requiredRoles` config
 
@@ -91,5 +96,5 @@ GET /?SERVICE=KOBOTOOLBOX&map=<path>                                           -
 GET /?SERVICE=KOBOTOOLBOX&map=<any path>&asset=<real asset uid>                -> 200, real GeoJSON FeatureCollection, short technical property keys (full_labels defaults to false) - note `map` is NOT checked against projects.json here anymore (see tools/project_authz/kobotoolbox_authz.py for where that now happens, once a gateway calls it in front of this service)
 GET /?SERVICE=KOBOTOOLBOX&map=<real path>&asset=<real asset uid>&full_labels=true  -> 200, same data with full question labels as property keys instead
 GET /?SERVICE=KOBOTOOLBOX&map=<path>&asset=<uid>&submission=<id>&attachment=<id>      -> 200, real attachment bytes with the correct Content-Type
-GET /?SERVICE=KOBOTOOLBOX&map=<path>&asset=<uid>&submission=<id>&attachment=<bad id>  -> 404, propagated from KoboToolbox itself
+GET /?SERVICE=KOBOTOOLBOX&map=<path>&asset=<uid>&submission=<id>&attachment=<bad id>  -> 404 (KoboToolbox 404); other KoboToolbox errors -> 502
 ```

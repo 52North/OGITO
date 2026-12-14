@@ -94,6 +94,9 @@ class KoboToolboxService(QgsService):
                 language=language,
                 use_full_labels=use_full_labels,
             )
+        except urllib.error.HTTPError as e:
+            self._respond_kobo_http_error(response, e, f"submissions request (asset={asset_uid})")
+            return
         except Exception as e:
             if is_timeout(e):
                 self._respond_timeout(response, e)
@@ -114,14 +117,10 @@ class KoboToolboxService(QgsService):
         try:
             content, content_type = fetch_attachment(asset_uid, submission_id, attachment_id)
         except urllib.error.HTTPError as e:
-            # propagate KoboToolbox's own status (e.g. a real 404) instead of
-            # always reporting 500 for what might just be a bad id
-            QgsMessageLog.logMessage(
-                f"KoboToolbox rejected attachment request (asset={asset_uid}, submission={submission_id}, attachment={attachment_id}): {e}",
-                config.LOG_TAG,
-                Qgis.Warning,
+            self._respond_kobo_http_error(
+                response, e,
+                f"attachment request (asset={asset_uid}, submission={submission_id}, attachment={attachment_id})",
             )
-            self._respond_error(response, e.code, "KoboToolbox rejected the attachment request.")
             return
         except Exception as e:
             if is_timeout(e):
@@ -138,6 +137,21 @@ class KoboToolboxService(QgsService):
         response.setStatusCode(200)
         response.setHeader("Content-Type", content_type)
         response.write(content)
+
+    def _respond_kobo_http_error(self, response, error, what):
+        """Only a KoboToolbox 404 (unknown asset/submission/attachment) is
+        passed on as-is. Anything else - notably 401/403 caused by this
+        server's own Kobo token - becomes 502, so the client never mistakes
+        it for a problem with its own login."""
+        QgsMessageLog.logMessage(
+            f"KoboToolbox rejected {what}: {error}",
+            config.LOG_TAG,
+            Qgis.Warning,
+        )
+        if error.code == 404:
+            self._respond_error(response, 404, "Not found in KoboToolbox.")
+        else:
+            self._respond_error(response, 502, "KoboToolbox request failed.")
 
     def _respond_timeout(self, response, error):
         QgsMessageLog.logMessage(
