@@ -19,7 +19,6 @@ KOBO_REQUEST_LIMIT = int(
     os.getenv("KOBO_REQUEST_LIMIT", 5000)
 )
 
-
 # Properties to drop from the output besides the "_"-prefixed Kobo metadata.
 # Comma-separated if set via env, e.g. "meta/instanceID,formhub/uuid".
 _DEFAULT_HIDDEN_PROPERTIES = ["meta/instanceID", "formhub/uuid", "GPS_Accuracy", "deviceid"]
@@ -29,17 +28,9 @@ KOBO_HIDDEN_PROPERTIES = (
     else _DEFAULT_HIDDEN_PROPERTIES
 )
 
-
-
-
-# ==========================================
-# QGIS Server service (kobotoolbox_service.py, request_validation.py)
-# ==========================================
-LOG_TAG = "KoboToolboxService"
-
-# NOTE: QGIS_PROJECT_FOLDER/QGIS_PROJECTS_JSON_PATH used to live here, for
-# matching &map against projects.json - that authorization check has moved
-# upstream to tools/project_authz (see its kobotoolbox_authz.py), so this
-# plugin no longer reads projects.json at all.
+# Filesystem path to a copy of assets/configuration/projects.json
+QGIS_PROJECTS_JSON_PATH = os.environ.get("QGIS_PROJECTS_JSON_PATH", "/etc/ogito/projects.json")
 
 ALLOWED_PARAMS = {"SERVICE", "MAP", "ASSET", "SUBMISSION", "ATTACHMENT", "LANG", "FULL_LABELS"}
+
+LOG_TAG = "KoboToolboxService"

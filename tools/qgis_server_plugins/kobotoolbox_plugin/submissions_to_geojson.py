@@ -10,13 +10,17 @@ from urllib.parse import quote
 # relative import would fail with "no known parent package".
 try:
     from . import config
+    from . import projects_config
 except ImportError:
     import config
+    import tools.qgis_server_plugins.kobotoolbox_plugin.projects_config as projects_config
 
 headers = {"Authorization": f"Token {config.KOBO_API_KEY}"}
 
 # Matches XLSForm relevant expressions like: selected(${develop},'6')
 OTHER_RELEVANT_RE = re.compile(r"selected\(\$\{(\w+)\},\s*'([^']+)'\)")
+
+SUBMISSION_APPROVED_LABEL = "Approved"
 
 def get_label_string(label_val, lang_index=0):
     """Safely extract a label string from Kobo's schemas (handles multi-language dicts/lists).
@@ -307,6 +311,15 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
     log("Fetching submissions...")
     data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_uid}/data.json?offset=0&limit={config.KOBO_REQUEST_LIMIT}")
     submissions = data.get('results', [])
+
+    # filter only approved submissions depending on project configuration
+    if projects_config.get_approved_submissions_only(asset_uid, log=log):
+        total = len(submissions)
+        submissions = [
+            s for s in submissions
+            if (s.get('_validation_status') or {}).get('label') == SUBMISSION_APPROVED_LABEL
+        ]
+        log(f"approvedSubmissionsOnly is set for this layer - kept {len(submissions)} of {total} submissions (status {SUBMISSION_APPROVED_LABEL}).")
 
     if not submissions:
         log("No submissions found.")

@@ -57,7 +57,10 @@ export interface KoboToolboxLayer{
   group: string,
   asset: string,
   icon?: string,
-  iconHeightPxl?: number
+  iconHeightPxl?: number,
+  // enforced server-side only (QGIS Server plugin) - not read anywhere in
+  // this app, kept here only for schema-validation consistency
+  approvedSubmissionsOnly?: boolean
 }
 
 export interface OsmBackgroundLayerConfig{
@@ -123,7 +126,8 @@ export const KoboToolboxLayerCodec = t.type({
   group: t.string,
   asset: t.string,
   icon: t.union([t.string, t.undefined]),
-  iconHeightPxl: t.union([t.number, t.undefined])
+  iconHeightPxl: t.union([t.number, t.undefined]),
+  approvedSubmissionsOnly: t.union([t.boolean, t.undefined])
 });
 
 export const OsmBackgroundLayerConfigCodec = t.type({
