@@ -8,6 +8,9 @@ KOBO_API_KEY = os.environ.get("KOBO_API_KEY", "")
 #Base URL of Kobo server
 KOBO_URL = os.environ.get("KOBO_URL", "")
 
+#timeout for KoboToolbox API requests (seconds)
+KOBO_TIMEOUT = float(os.getenv("KOBO_TIMEOUT", 30))
+
 #max returned submission
 #known limitation: currently no paging implemented
 KOBO_REQUEST_LIMIT = int(

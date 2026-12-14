@@ -5,7 +5,7 @@ import urllib.error
 from qgis.core import Qgis, QgsMessageLog
 from qgis.server import QgsService
 
-from .submissions_to_geojson import build_geojson, fetch_attachment
+from .submissions_to_geojson import build_geojson, fetch_attachment, is_timeout
 from .request_validation import validate_request, RequestValidationError
 from . import config
 
@@ -95,6 +95,9 @@ class KoboToolboxService(QgsService):
                 use_full_labels=use_full_labels,
             )
         except Exception as e:
+            if is_timeout(e):
+                self._respond_timeout(response, e)
+                return
             QgsMessageLog.logMessage(
                 f"Failed to build KoboToolbox GeoJSON: {e}\n{traceback.format_exc()}",
                 config.LOG_TAG,
@@ -116,6 +119,9 @@ class KoboToolboxService(QgsService):
             self._respond_error(response, e.code, "KoboToolbox rejected the attachment request.", str(e))
             return
         except Exception as e:
+            if is_timeout(e):
+                self._respond_timeout(response, e)
+                return
             QgsMessageLog.logMessage(
                 f"Failed to fetch KoboToolbox attachment: {e}\n{traceback.format_exc()}",
                 config.LOG_TAG,
@@ -127,6 +133,14 @@ class KoboToolboxService(QgsService):
         response.setStatusCode(200)
         response.setHeader("Content-Type", content_type)
         response.write(content)
+
+    def _respond_timeout(self, response, error):
+        QgsMessageLog.logMessage(
+            f"KoboToolbox request timed out after {config.KOBO_TIMEOUT}s: {error}",
+            config.LOG_TAG,
+            Qgis.Warning,
+        )
+        self._respond_error(response, 504, "KoboToolbox did not respond in time.")
 
     def _respond_error(self, response, status_code, error, message=None):
         body = {"error": error}

@@ -1,5 +1,7 @@
 import json
 import re
+import socket
+import urllib.error
 import urllib.request
 from urllib.parse import quote
 
@@ -50,8 +52,15 @@ def get_label_string(label_val, lang_index=0):
 def fetch_json(url):
     """GET a URL with the configured auth header and parse the JSON body."""
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request) as response:
+    with urllib.request.urlopen(request, timeout=config.KOBO_TIMEOUT) as response:
         return json.loads(response.read().decode("utf-8"))
+
+def is_timeout(error):
+    """True if `error` is a KoboToolbox request timeout - raised directly
+    while reading, or wrapped in a URLError while connecting."""
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    return isinstance(error, (TimeoutError, socket.timeout))
 
 def build_attachment_proxy_url(asset_uid, submission_id, attachment_id, map_value):
     """Builds a same-origin query string back to this QGIS Server service's
@@ -91,7 +100,7 @@ def fetch_attachment(asset_uid, submission_id, attachment_id):
         f"/attachments/{quote(str(attachment_id), safe='')}/"
     )
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request) as response:
+    with urllib.request.urlopen(request, timeout=config.KOBO_TIMEOUT) as response:
         content_type = response.headers.get("Content-Type", "application/octet-stream")
         return response.read(), content_type
 

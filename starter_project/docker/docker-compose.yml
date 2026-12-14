@@ -27,6 +27,7 @@ services:
       # KoboToolbox plugin - from .env (see .sample.env), untracked
       - KOBO_URL=${KOBO_URL}
       - KOBO_API_KEY=${KOBO_API_KEY}
+      - KOBO_TIMEOUT=${KOBO_TIMEOUT:-30}
   geocoder:
     build:
       context: ../../tools/geopy_geocoder
