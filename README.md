@@ -21,39 +21,54 @@ OGITO was originally developed by the [Faculty of Geo-Information Science and Ea
     - [Image Upload](#image-upload)
   - [Publish Project](#publish-project)
     - [Project Configuration](#project-configuration)
+      - [Default Background Layers](#default-background-layers)
+      - [KoboToolbox Layers](#kobotoolbox-layers)
     - [Starter Project](#starter-project)
     - [QGIS Project Requirements](#qgis-project-requirements)
+    - [How to add Layers to a Project?](#how-to-add-layers-to-a-project)
+    - [Geocoder](#geocoder)
     - [Street Search](#street-search)
+    - [(Custom) Editable Layers](#custom-editable-layers)
+      - [Sketch Layers](#sketch-layers)
+      - [Custom Sketch Layers](#custom-sketch-layers)
+      - [Rating Layers](#rating-layers)
+      - [Reporting Layer](#reporting-layer)
+      - [Dynamic Layers](#dynamic-layers)
   - [Acknowledgements](#acknowledgements)
 
 ## Introduction
 
 OGITO is a web application built with [Angular](https://angular.io) and [Openlayers](https://openlayers.org). 
-The backend mainly consists of an instance of [QGIS Server](https://docs.qgis.org/3.28/en/docs/server_manual/index.html). QGIS Server publishes layers of a [QGIS Desktop](https://qgis.org/en/site/) project as OGC web services (Web Map Service (WMS) and Web Feature Service (WFS)). The OGITO frontend retrieves data from QGIS server. Layers that are added to QGIS project automatically appear in the OGITO application. The PostGIS database is used to store data for QGIS Server. This includes data that is mapped and saved in the OGITO application, as well as data for layers that are visualised in the OGITO application. Through QGIS server external web services (e.g. WMS and WFS) can be added to the OGITO application as well.  
+The backend mainly consists of an instance of [QGIS Server](https://docs.qgis.org/latest/en/docs/server_manual/index.html). QGIS Server publishes layers of a [QGIS Desktop](https://qgis.org/en/site/) project as OGC web services (Web Map Service (WMS) and Web Feature Service (WFS)). The OGITO frontend retrieves data from QGIS server. Layers that are added to QGIS project automatically appear in the OGITO application. The PostGIS database is used to store data for QGIS Server. This includes data that is mapped and saved in the OGITO application, as well as data for layers that are visualised in the OGITO application. Through QGIS server external web services (e.g. WMS and WFS) can be added to the OGITO application as well.  
 <p align="center">
-  <img src="https://github.com/52North/OGITO/blob/main/img/ogito_architecture.png?raw=true" alt="OGITO software achitecture"></br>
+  <img src="./img/ogito_architecture.png" alt="OGITO software achitecture"></br>
   Overview of OGITO's software architecture 
 </p>
 
 ## Deployment
 ### Requirements
 - Web Server with FastCGI runtime (e.g Apache2 or NGINX) for hosting QGIS Server and serving the OGITO app
-- QGIS Server (3.x)
+- QGIS Server (3.x, probably works with 4.x as well but not tested)
 - PostGIS (other Database supported by QGIS can be used as well)
-- NodeJS (14.20.x, 16.13.x or 18.10.x), only required for image upload and development
-- (Python (3.x), only required to execute the [script to extract street data](#street-search))
+- NodeJS (14.20.x, 16.13.x or 18.10.x, as supported by Angular 15), only required for (optional) image upload and development
+- OIDC compliant identity provider (e.g. Auth0 or Keycloak), required for production deployment, see [Login](#login)
+- Python (3.x), required for the backend services:
+  - [authorization script](./tools/project_authz/README.md) (recommended for production, see [Access Control](#access-control))
+  - [geocoder](#geocoder) (optional)
+  - [KoboToolbox QGIS Server plugin](./tools/qgis_server_plugins/kobotoolbox_plugin/README.md) (optional, see [KoboToolbox Layers](#kobotoolbox-layers))
+  - [script to extract street data](#street-search) (optional, deprecated)
 
 ### Login
 By default OGITO allows anonymous login. This setting should not be used for production deployment. User is logged in as anonymous after clicking the Login button on the top right. 
 Proper authentication can be activated in the [application settings](#app-configuration) (`requireAuth`, `auth.*`). OGITO works with any OpenID Connect (OIDC) compliant identity provider, e.g. [Auth0](https://auth0.com/) or [Keycloak](https://www.keycloak.org/).
-At the identity provider, a _single page application_ client (Authorization Code + PKCE) must be registered and configured with the URL of the OGITO deployment as allowed redirect/logout URL and web origin (can be _http://localhost:4200/_ for development setup). User roles must be included in the ID token under the claim configured in `auth.rolesClaim`.
+At the identity provider, a _single page application_ client (Authorization Code + PKCE) must be registered and configured with the URL of the OGITO deployment as allowed redirect/logout URL and web origin (can be _http://localhost:4200/_ for development setup). User roles must be included under the claim configured in `auth.rolesClaim` in the ID token (read by the OGITO app) and in the access token (read by the [authorization script](#access-control)).
 
 ### Access Control
 The OGITO app does not protect backend services (e.g. QGIS Server) itself. A project's [`requiredRole`](#project-configuration) only hides the project in the app - it does not block requests to the backend.
 Access control must be enforced in front of the backend. The preferred option is the [authorization script](./tools/project_authz/README.md), which checks the user's access token and roles against the `requiredRole` of the requested project.
 
 ### Development Setup
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 9.1.1. In order to build and run the project locally [Angular CLI must be installed](https://angular.io/guide/setup-local#install-the-angular-cli)
+OGITO is an Angular 15 project. In order to build and run the project locally the [Angular CLI](https://angular.dev/tools/cli) (15.x) must be installed.
 #### Build
 (install dependencies `npm install`)
 Run `npm run build` (or `npm run build-prod` for production) to build the project. The build artifacts will be stored in the dist/ directory.
@@ -63,7 +78,7 @@ Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The app w
 The directory `starter_project/docker` contains a docker compose file to setup background services (POSTGIS and QGIS Server) for development.
 
 ### Configuration
-OGITO has a global app configuration file for settings that affect the deployment or all projects and project configuration file with [settings for each project](#publish-project). Each project needs a entry in the project settings file.
+OGITO has a global app configuration file for settings that affect the deployment or all projects and project configuration file with [settings for each project](#project-configuration). Each project needs a entry in the project settings file.
 #### App Configuration
 `src/assets/configuration/appsettings.json`  
   
@@ -83,17 +98,17 @@ OGITO has a global app configuration file for settings that affect the deploymen
 |auth.clientId| authentication: client id of the OIDC application/client registered with the identity provider | e.g. "abeadsadssaDJo12das", only required if `requireAuth: true`|
 |auth.customQueryParams| arbitrary additional query parameters appended to the login request sent to the identity provider; passed through as-is, not interpreted by OGITO | e.g. `{"audience": "https://ogito.app/api"}` - for [auth0](https://auth0.com/) |
 |auth.rolesClaim| claim key (or dot-path) under which the user's roles are found in the ID token; compared against `requiredRole`/`adminRole`. A flat key is tried first (so a key containing literal dots, like Auth0's namespaced custom-claim convention, still works), falling back to a dot-separated nested path lookup only if the flat lookup misses | e.g. "https://ogito.app/roles" (Auth0, via a custom Login Action) or "realm\_access.roles" (Keycloak, native, no custom Action needed), optional, defaults to "https://ogito.app/roles" if not set |
-|auth.adminRole| name of a role that, if present on the current user, grants access to all projects regardless of their `requiredRole` (see [project configuration](#project-coniguration)) | e.g. "admin", optional |
-| protectedBackendUrls | list of additional backend base URLs (beyond `qgisServerUrl` and the current project's `geocoder.baseUrl`) that should receive the user's access token as an `Authorization` header; only ever list your own backends here, never a third-party service | e.g. `["http://localhost:5001/images/"]`, optional |
+|auth.adminRole| name of a role that, if present on the current user, grants access to all projects regardless of their `requiredRole` (see [project configuration](#project-configuration)) | e.g. "admin", optional |
+| protectedBackendUrls | list of additional backend base URLs (beyond `qgisServerUrl` and the current project's `geocoder.baseUrl`) that should receive the user's access token as an `Authorization` header; only ever list your own backends here, never a third-party service | e.g. `["http://localhost:5000/images/"]`, optional |
 
-Authentication is handled via [angular-oauth2-oidc](https://www.npmjs.com/package/angular-oauth2-oidc), a generic OIDC/OAuth2 (Authorization Code + PKCE) client, so OGITO works with any standards-compliant identity provider - not just auth0. Switching identity providers (e.g. to Keycloak) only requires updating the `auth.*` configuration values above, no code changes.
+See [Login](#login) for the identity provider setup. Switching identity providers (e.g. from Auth0 to Keycloak) only requires updating the `auth.*` values above.
 
 ### Image Upload
-The mapping of user observations supports the upload of user images. For this purpose the Image Upload Service must be deployed and configured. See [documentation for the image upload service](https://github.com/52North/OGITO/tree/main/tools/image_upload) and [application configuration](#app-configuration) parameters `imageUploadService` and `imageUploadFolder`.
+The mapping of user observations supports the upload of user images. For this purpose the Image Upload Service must be deployed and configured. See [documentation for the image upload service](./tools/image_upload/readme.md) and [application configuration](#app-configuration) parameters `imageUploadService` and `imageUploadFolder`.
 
 ## Publish Project
 The content (layers) of an OGITO project are defined in a QGIS project that is pusblished by QGIS server. Use the starter QGIS project and the (POSTGIS) database backup to initialize a new project.
-To make the new project available in the OGITO app a the .qgs QGIS project file must be published with QGIS server first. The new project must also be registered in the [project configuration](#project-coniguration).
+To make the new project available in the OGITO app a the .qgs QGIS project file must be published with QGIS server first. The new project must also be registered in the [project configuration](#project-configuration).
 
 ### Project Configuration
 Each project must registered in the project configuration (JSON) file. The location of the project configuration depends on the property `projectConfigurationFile` of the [application configuration](#app-configuration).  
@@ -102,15 +117,15 @@ Each project must registered in the project configuration (JSON) file. The locat
 |---|---|---|
 |  name | (visible) name of the project  | e.g "My OGITO Project"  |
 | qgisProjectFilename | .qgs file of the corresponding QGIS project (filename only, no path) | e.g. "myogitoqgisproject.qgs" |
-| thumbnail | url of thumbnail image shown in the project selection | e.g "www.example.com/thumbnail.png", optional|
+| thumbnail | url of thumbnail image shown in the project selection | e.g "https://example.com/thumbnail.png", optional|
 | minZoom |min. zoom level| e.g. 10|
 | maxZoom | max. zoom level | e.g. 20 |
 | initZoom | initial zoom level | e.g. 15 |
 | nameSessionGroup | group name for sketch layers in layer panel | e.g. "Sketch Layers" |
 | hiddenLayers | published WMS layers that should no be visible (in the layer panel) | typically technical layers for sketch geometries and street search, e.g. `["sketch_polygons", "sketch_points", "sketch_linestrings", "streets_layer"]`|
 |backgroundLayers| list of background (WMS) layers, background layers are loaded splitted into multiple tiles instead of a single images (might create issues wiht lables on the layer)| e.g. `[{"title": "Topographic Map", "format": "image/jpeg"}, {"title": "Other Basemap", "format": "image/png"}]` |
-| centerWGS84 | inital view center in geographic coordinates (WGS84) (optional, eiher this or `extentWGS84` must be set| e.g `{"lat": 51.935, "lon": 7.6521}`, if not set center point of the configured extent is used|
-| extentWGS84 | constraints the visible extent (geographic coordinates (WGS84) of the map (optional, either this or `centerWGS84` must be set | e.g. `{"minLon": 7.1, "minLat": 32.88, "maxLon": 40.18, "maxLat": 84.73}` | 
+| centerWGS84 | initial view center in geographic coordinates (WGS84) | e.g `{"lat": 51.935, "lon": 7.6521}`, optional, if not set the center of the extent (`extentWGS84` or the QGIS project extent) is used|
+| extentWGS84 | constraints the visible extent of the map in geographic coordinates (WGS84) | e.g. `{"minLon": 7.1, "minLat": 32.88, "maxLon": 40.18, "maxLat": 84.73}`, optional, if not set the extent of the QGIS project is used | 
 | sketchLayerPolygons | name of the technical polygon layer to store polygon features for all simple sketch layers | e.g. "sketch_polygons" |
 | sketchLayerLinestrings | name of the technical linestring layer to store linestring features for all simple sketch layers | e.g. "sketch_linestrings" |
 | sketchLayerPoints | name of the technical point layer to store point features for all simple sketch layers | e.g. "sketch_points" |
@@ -119,11 +134,11 @@ Each project must registered in the project configuration (JSON) file. The locat
 | labels | look up table to override property names in dialogs (e.g. feature info) per layer, unlike layer properties in the QGIS project file the overrides can contain special or whitespace characters | e.g. `{"MyLayer":{ "propertyOne": "Property 1!"}}`, optional |
 | rateMeasureLayers | list of layers with ranked properties (measures); ranked properties can receive a (single) rating (1-5) for each feature; for _rateMeasureLayers_ there is a additional _Rate Measures_ button in the editing toolbar; also see [requirements](#qgis-project-requirements) for setting up rating layers  | e.g. `["rankingLayerA", "RankingLayerB"]` |
 | streetSearch | configures the technical street search layer and feature property containing the street name (optional, street search deactivated if not set) | e.g. `{"layerName": "streets_layer", "property": "streetname"}`, optional, **Deprecated**: Street Search is considered deprecated and might be removed in the future, consider using the `geocoder` option instead | 
-| geocoder | configures geocoding background services, (optional, geocoding component is deactivated if not configured) | e.g. `{"baseUrl": "http://localhost:8080/geocode", "limit": 10, autoComplete": true}`, optional, ([see](#geocoder))| 
+| geocoder | configures geocoding background services, (optional, geocoding component is deactivated if not configured) | e.g. `{"baseUrl": "http://localhost:8080/geocode", "limit": 10, "autoComplete": true}`, optional, ([see](#geocoder))| 
 |defaultVisibleLayers | list of layers that are visible by default when app is started | e.g `["Topographic Map (OSM)", "My Custom Layer"]` , optional |
-|ratingLayerLimits | overrides min and max values for rating sliders for a specific rating layer | e.g `"[{"layerName": "Rating", "min": 1, "max": 15}]`, optional, **Experimental**: this option is experimental and might be changed or removed in the future,  |
+|ratingLayerLimits | overrides min and max values for rating sliders for a specific rating layer | e.g `[{"layerName": "Rating", "min": 1, "max": 15}]`, optional, **Experimental**: this option is experimental and might be changed or removed in the future,  |
 |defaultBackgroundLayer | list of default background layers (OpenStreetMap and/or external OGC WMS) added directly to the map - not proxied via QGIS Server - see [Default Background Layers](#default-background-layers) for the full property reference | optional, e.g. `[{"type": "OSM", "name": "OpenStreetMap"}]` |
-| requiredRole | restricts the project to users that have at least one of the listed roles (role names are compared against the current user's roles). If this property is **not set at all**, the project is shown to everyone (including anonymous users). If it **is set to an empty array**, the project is hidden from everyone except admins. Users with the configured `auth.adminRole` (see [application configuration](#app-configuration)) always see all projects regardless of this setting.| e.g `["admin", "surveyor"]`, or `[]` to restrict to admins only, optional. **This settings is UI-only convenience not actual access control; the actual access control must be established by the backend!!!**  |
+| requiredRole | restricts the project to users that have at least one of the listed roles (role names are compared against the current user's roles). If this property is **not set at all**, the project is shown to everyone (including anonymous users). If it **is set to an empty array**, the project is hidden from everyone except admins. Users with the configured `auth.adminRole` (see [application configuration](#app-configuration)) always see all projects regardless of this setting.| e.g `["admin", "surveyor"]`, or `[]` to restrict to admins only, optional. **This settings is UI-only convenience not actual access control; the actual [access control](#access-control) must be established by the backend!!!**  |
 | kobotoolbox_layer | list of layers showing KoboToolbox submissions, see [KoboToolbox Layers](#kobotoolbox-layers) | optional, e.g. `[{"name": "Survey", "group": "KoboToolbox", "asset": "aBcDeFgHiJkLmNoPqRsTuV"}]` |
 
 
@@ -267,7 +282,7 @@ The directory `starter_project` contains a minmal QGIS project which meets the t
     - parsing styles for reporting layers needs improvments, it is advised to use the preconfigured square markers and only adjust colors
 - wms capabilities must be restricted to the map projection set in [application configuration](#app-configuration) (e.g. EPSG:3857)
   - QGIS: project -> properties -> qgis server -> wms capabilities -> crs restrictions 
-- technical layer for [street search](street-search) should be added to the `hiddenLayers` in the [project configuration](#project-configuration)
+- technical layer for [street search](#street-search) should be added to the `hiddenLayers` in the [project configuration](#project-configuration)
 
 
 ### How to add Layers to a Project?
@@ -289,7 +304,7 @@ The geocoding backend must be configured for each project in the [project config
 ### Street Search
 **Deprecated**: Street Search is deprecated and is not developed any further, consider using the integration for [external geocding providers  instead](#geocoder).  
 To activate the street search in the OGITO app a layer with street data must be provided in the QGIS-project. This layer **must be published as WFS** in QGIS Server (read-only). 
-The [Python script for extracting road data](https://github.com/52North/OGITO/tree/main/tools/street_names) from the OpenStreetMap database can be used to generate the road data. See the [documentation](https://github.com/52North/OGITO/tree/main/tools/street_names) of the street.  
+The [Python script for extracting road data](./tools/street_names) from the OpenStreetMap database can be used to generate the road data. See the [documentation](./tools/street_names/README.md) of the script.  
 Additionaly street search must be configured in the [project configuration](#project-configuration). The `layerName` value is the name of the layer containing the street data in the QGIS project. The `property` value is the name of the field of the layer that contains the street names.
 
 ### (Custom) Editable Layers
