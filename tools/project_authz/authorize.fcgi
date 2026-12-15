@@ -293,16 +293,14 @@ if __name__ == '__main__':
         test_token = os.environ.get('OGITO_TEST_TOKEN', '')
         # simulates the caller passing through a real QGIS Server request's
         sample_qgis_query = 'SERVICE=WMS&VERSION=1.3.0&map=/etc/qgisserver/ogito_starter.qgs&REQUEST=GetMap'
+        # test defaults; every setting (OGITO_*, QGIS_PROJECTS_FOLDER) can be overridden from the shell environment
         test_request = {
+            'OGITO_PROJECTS_JSON_PATH': '../../src/assets/configuration/projects.json',
+            'QGIS_PROJECTS_FOLDER': '/etc/qgisserver/',
+            'OGITO_ADMIN_ROLE': 'OGITO_ADMIN',
+            **os.environ,
             'QUERY_STRING': f'query={quote(sample_qgis_query, safe="")}',
             'HTTP_AUTHORIZATION': f'Bearer {test_token}' if test_token else '',
-            'OGITO_PROJECTS_JSON_PATH': '../../src/assets/configuration/projects.json',
-            'OGITO_ADMIN_ROLE': 'OGITO_ADMIN',
-            'OGITO_OIDC_JWKS_URI': os.environ.get('OGITO_OIDC_JWKS_URI', ''),
-            'OGITO_OIDC_ISSUER': os.environ.get('OGITO_OIDC_ISSUER', ''),
-            'OGITO_OIDC_AUDIENCE': os.environ.get('OGITO_OIDC_AUDIENCE', ''),
-            'OGITO_OIDC_ALGORITHMS': os.environ.get('OGITO_OIDC_ALGORITHMS', 'RS256'),
-            'OGITO_VALIDATE_TOKEN': os.environ.get('OGITO_VALIDATE_TOKEN', 'true'),
         }
         result = authorize(test_request, dummy_start_response)
         print(result[0].decode("utf-8"))

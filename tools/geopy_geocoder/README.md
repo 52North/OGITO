@@ -56,25 +56,42 @@ Example Request:
 
 ## Deployment
 
-### Local Development Setup 
+### Production
 
-- create and activate virtual environment (e.g. venv)
-- install dependencies (`pip install -r requirements.txt`)
-- start Geocoding API (`python3 geocoder.fcgi`)
+Example for Apache with `mod_fcgid` on Debian/Ubuntu, script folder `/var/www/scripts`:
 
-### Docker 
+1. ( Install Apache, FastCGI and Python: `apt install apache2 libapache2-mod-fcgid python3 python3-venv`, then `a2enmod fcgid headers` )
+2. Copy `geocoder.fcgi` to `/var/www/scripts/`
+3. Create a virtual environment there (if not existing yet) and install the dependencies - none exists by default, and the dependencies (e.g. `flipflop`) are not available as system packages. The venv is shared with other OGITO scripts in this folder (e.g. `tools/project_authz`), so install each script's requirements into it:
+   ```
+   python3 -m venv /var/www/scripts/venv
+   /var/www/scripts/venv/bin/pip install -r <repo>/tools/geopy_geocoder/requirements.txt
+   ```
+4. The script's first line must point to that environment's Python (default: `#!/var/www/scripts/venv/bin/python3`); make the script executable and readable for the web server user (`chmod +x geocoder.fcgi`, `chown -R www-data: /var/www/scripts`)
+5. Add to the Apache vhost and reload Apache:
+   ```
+   ScriptAlias /geocode /var/www/scripts/geocoder.fcgi
+   # geocoding providers can be slow
+   FcgidIOTimeout 60
 
-The repository (`./docker`) contains a Dockerfile for running the Geocoding API locally. Internally, the docker setup use the Apache HTTP server to deploy the Geocoding API.
-Execute the following commands to start the Geocoding API in a Docker container (from `./src/tools/geopy_geocoder` directory).
-```Bash
-docker build -t local-geocoder .
-docker run -d -p 80:80 --name dev-geocoder local-geocoder
+   <Directory "/var/www/scripts">
+       Options +ExecCGI
+       AddHandler fcgid-script .fcgi
+       Require all granted
+       # called directly by the OGITO frontend - restrict the origin in production
+       Header always set Access-Control-Allow-Origin "https://<ogito host>"
+       Header always set Access-Control-Allow-Methods "GET, OPTIONS"
+       Header always set Access-Control-Allow-Headers "Authorization, Content-Type"
+   </Directory>
+   ```
+
+### Local execution
+
+Run the script directly in a terminal (from this folder, with a virtual environment `venv` created here and `requirements.txt` installed):
 ```
-
-### Production Deployment
-
-For production, the Geocoding API must be deployed in a FastCGI runtime like Apache HTTP server (with fcgid mod activated).
-The Docker setup can be used as a reference for the deployments steps that are necessary to run the Geocoding API in an existing instance of Apache HTTP server.
+./venv/bin/python geocoder.fcgi
+```
+In a terminal the script doesn't start a server. It sends one test request and prints the status, the headers and the JSON response. To test another query, change `test_request` in the `__main__` block of `geocoder.fcgi`.
 
 ## Provider Configuration
 Upstream provider options and request parameters are modifiable inside the initialization section of `geocoder.fcgi`:
