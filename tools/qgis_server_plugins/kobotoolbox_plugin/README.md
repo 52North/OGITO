@@ -55,7 +55,7 @@ Set in the QGIS Server environment; restart QGIS Server after changing them.
 
 ### `projects.json` (per KoboToolbox layer)
 
-Settings in a project's `kobotoolbox_layer[]` entries that this plugin applies. They apply per `asset` - if several layers use the same asset, their settings are combined (any `approvedSubmissionsOnly: true` wins, `hiddenProperties` are merged). See the frontend's [project configuration documentation](../../../README.md#project-configuration) for all other layer properties.
+Settings in a project's `kobotoolboxLayers[]` entries that this plugin applies. They apply per `asset` - if several layers use the same asset, their settings are combined (any `approvedSubmissionsOnly: true` wins, `hiddenProperties` are merged). See the frontend's [project configuration documentation](../../../README.md#project-configuration) for all other layer properties.
 
 | Property | Explanation | Default | Example |
 |---|---|---|---|

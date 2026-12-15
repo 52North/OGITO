@@ -16,7 +16,7 @@ Authorization: Bearer <access token>
 | `Authorization` header | yes | `Bearer` access token of the user - required for every request, also for open projects | `Bearer eyJhbGciOi...` |
 | `query` parameter | yes | Complete query string of the original backend request, URL-encoded | `SERVICE%3DWMS%26map%3D%2Fetc%2Fqgisserver%2Fmy_project.qgs%26REQUEST%3DGetMap` |
 | `map` / `MAP` (inside `query`) | yes | Path of the requested QGIS project; only `map` or `MAP` are recognized | `/etc/qgisserver/my_project.qgs` |
-| `asset` (inside `query`) | for KoboToolbox | KoboToolbox requests (`SERVICE=KOBOTOOLBOX`, any case) must name an asset registered under the project's `kobotoolbox_layer[]` | `aBcDeFgHiJkLmNoPqRsTuV` |
+| `asset` (inside `query`) | for KoboToolbox | KoboToolbox requests (`SERVICE=KOBOTOOLBOX`, any case) must name an asset registered under the project's `kobotoolboxLayers[]` | `aBcDeFgHiJkLmNoPqRsTuV` |
 
 **Example** - authorizing `?SERVICE=WMS&map=/etc/qgisserver/my_project.qgs&REQUEST=GetMap`:
 ```
@@ -62,7 +62,7 @@ Properties this service evaluates per project entry. See the frontend's [project
 |---|---|---|
 | `qgisProjectFilename` | QGIS project file the entry protects (see `QGIS_PROJECTS_FOLDER`) | `"my_project.qgs"` |
 | `requiredRole` | Missing: every user with a valid token. List: users with at least one of these roles, or the admin role. Empty list `[]`: admin role only | `["ROLE_A", "ROLE_B"]` |
-| `kobotoolbox_layer[].asset` | KoboToolbox assets that may be requested with this project's `map` | `"aBcDeFgHiJkLmNoPqRsTuV"` |
+| `kobotoolboxLayers[].asset` | KoboToolbox assets that may be requested with this project's `map` | `"aBcDeFgHiJkLmNoPqRsTuV"` |
 
 ## Access Control Concepts
 

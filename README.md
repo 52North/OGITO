@@ -139,7 +139,7 @@ Each project must registered in the project configuration (JSON) file. The locat
 |ratingLayerLimits | overrides min and max values for rating sliders for a specific rating layer | e.g `[{"layerName": "Rating", "min": 1, "max": 15}]`, optional, **Experimental**: this option is experimental and might be changed or removed in the future,  |
 |defaultBackgroundLayer | list of default background layers (OpenStreetMap and/or external OGC WMS) added directly to the map - not proxied via QGIS Server - see [Default Background Layers](#default-background-layers) for the full property reference | optional, e.g. `[{"type": "OSM", "name": "OpenStreetMap"}]` |
 | requiredRole | restricts the project to users that have at least one of the listed roles (role names are compared against the current user's roles). If this property is **not set at all**, the project is shown to everyone (including anonymous users). If it **is set to an empty array**, the project is hidden from everyone except admins. Users with the configured `auth.adminRole` (see [application configuration](#app-configuration)) always see all projects regardless of this setting.| e.g `["admin", "surveyor"]`, or `[]` to restrict to admins only, optional. **This settings is UI-only convenience not actual access control; the actual [access control](#access-control) must be established by the backend!!!**  |
-| kobotoolbox_layer | list of layers showing KoboToolbox submissions, see [KoboToolbox Layers](#kobotoolbox-layers) | optional, e.g. `[{"name": "Survey", "group": "KoboToolbox", "asset": "aBcDeFgHiJkLmNoPqRsTuV"}]` |
+| kobotoolboxLayers | list of layers showing KoboToolbox submissions, see [KoboToolbox Layers](#kobotoolbox-layers) | optional, e.g. `[{"name": "Survey", "group": "KoboToolbox", "asset": "aBcDeFgHiJkLmNoPqRsTuV"}]` |
 
 
 
@@ -238,7 +238,7 @@ It is encouraged to use this mechanism for background layers instead of retrievi
 </details>
 
 #### KoboToolbox Layers
-`kobotoolbox_layer` is a list of map layers, each showing the submissions of one KoboToolbox survey form (asset) as point features. Submissions are retrieved via the KoboToolbox QGIS Server plugin, which must be deployed - see the [KoboToolbox plugin documentation](./tools/qgis_server_plugins/kobotoolbox_plugin/README.md).
+`kobotoolboxLayers` is a list of map layers, each showing the submissions of one KoboToolbox survey form (asset) as point features. Submissions are retrieved via the KoboToolbox QGIS Server plugin, which must be deployed - see the [KoboToolbox plugin documentation](./tools/qgis_server_plugins/kobotoolbox_plugin/README.md).
 
 | Property | Type | Required | Description | Example |
 | :--- | :--- | :--- | :--- | :--- |

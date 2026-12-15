@@ -924,7 +924,7 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 	private loadKoboToolboxLayers() {
 		/**
 		 * Creates one OpenLayers vector layer per KoboToolbox layer configured
-		 * on the current project (ProjectConfiguration.kobotoolbox_layer), and
+		 * on the current project (ProjectConfiguration.kobotoolboxLayers), and
 		 * registers each one in the layer panel under its configured group.
 		 * See kobotoolbox-utils/kobotoolbox-layers.ts for the actual layer
 		 * construction.

@@ -261,7 +261,7 @@ def authorize(environ, start_response):
     # project-level access is granted at this point (either an explicitly
     # open unlisted file, or a registered project whose requiredRole the
     # user satisfies) - a KoboToolbox request additionally needs its &asset
-    # registered under that same project's kobotoolbox_layer[], mirroring
+    # registered under that same project's kobotoolboxLayers[], mirroring
     # the check the kobotoolbox QGIS Server plugin used to perform itself
     # (see kobotoolbox_authz.py)
     if is_kobotoolbox_request(original_query):

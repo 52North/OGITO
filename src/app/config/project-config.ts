@@ -43,7 +43,7 @@ export interface ProjectConfiguration{
   }[],
   defaultBackgroundLayer?: DefaultBackgroundLayerConfig[]
   requiredRole?: string[]
-  kobotoolbox_layer?: KoboToolboxLayer[]
+  kobotoolboxLayers?: KoboToolboxLayer[]
 }
 
 
@@ -179,6 +179,6 @@ export const ProjectConfigurationCodec = t.type({
   ratingLayerLimits: t.union([t.array(RatingLimitCodec), t.undefined]),
   defaultBackgroundLayer: t.union([t.array(DefaultBackgroundLayerConfigCodec), t.undefined]),
   requiredRole: t.union([t.array(t.string), t.undefined]),
-  kobotoolbox_layer: t.union([t.array(KoboToolboxLayerCodec), t.undefined])
+  kobotoolboxLayers: t.union([t.array(KoboToolboxLayerCodec), t.undefined])
 });
 

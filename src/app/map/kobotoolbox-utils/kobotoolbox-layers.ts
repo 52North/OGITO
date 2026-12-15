@@ -19,7 +19,7 @@ export interface CreateKoboToolboxLayersParams {
 
 /**
  * Creates one OpenLayers vector layer per KoboToolbox layer configured on
- * the current project (ProjectConfiguration.kobotoolbox_layer), backed by
+ * the current project (ProjectConfiguration.kobotoolboxLayers), backed by
  * the QGIS Server KOBOTOOLBOX service plugin, and registers each one in the
  * layer panel under its configured group - mutates `groupsLayers` and calls
  * `addOWSLayerToLayerPanel` for each one, same as map.component.ts's other
@@ -39,7 +39,7 @@ export function createKoboToolboxLayers(
 		addOWSLayerToLayerPanel,
 	} = params;
 
-	const koboLayers: KoboToolboxLayer[] = loadedProject.kobotoolbox_layer;
+	const koboLayers: KoboToolboxLayer[] = loadedProject.kobotoolboxLayers;
 	if (!koboLayers || koboLayers.length === 0) {
 		return [];
 	}

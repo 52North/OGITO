@@ -3,7 +3,7 @@
 On top of the normal project/role check (based on &map), a KoboToolbox
 request (&SERVICE=KOBOTOOLBOX) must also name a &asset that's actually
 registered under that same QGIS project in projects.json's
-kobotoolbox_layer[].
+kobotoolboxLayers[].
 """
 import os
 from urllib.parse import parse_qs
@@ -36,7 +36,7 @@ def is_registered_map_asset(projects, map_value, asset_uid, qgis_projects_folder
     True if some projects.json entry's qgisProjectFilename - joined with
     qgis_projects_folder, the same full-path matching authorize.fcgi's own
     find_project() uses - equals `map_value` exactly, AND that entry's
-    kobotoolbox_layer[] contains an item whose `asset` equals `asset_uid`.
+    kobotoolboxLayers[] contains an item whose `asset` equals `asset_uid`.
     """
     for proj in projects:
         qgis_filename = proj.get("qgisProjectFilename")
@@ -44,7 +44,7 @@ def is_registered_map_asset(projects, map_value, asset_uid, qgis_projects_folder
             continue
         if map_value != os.path.join(qgis_projects_folder, qgis_filename):
             continue
-        for kobo_layer in proj.get("kobotoolbox_layer") or []:
+        for kobo_layer in proj.get("kobotoolboxLayers") or []:
             if kobo_layer.get("asset") == asset_uid:
                 return True
     return False

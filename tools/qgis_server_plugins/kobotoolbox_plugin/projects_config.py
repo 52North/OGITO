@@ -54,21 +54,21 @@ def get_projects_conf(log=print):
     return _load_projects(log)
 
 def get_approved_submissions_only(asset_uid, log=print):
-    """True if any projects.json kobotoolbox_layer[] entry for this asset
+    """True if any projects.json kobotoolboxLayers[] entry for this asset
     sets approvedSubmissionsOnly to true.
 
     Defaults to False (no filtering) if no entry sets it.
     """
     approved_only = False
     for project in get_projects_conf(log):
-        for kobo_layer in project.get("kobotoolbox_layer") or []:
+        for kobo_layer in project.get("kobotoolboxLayers") or []:
             if kobo_layer.get("asset") == asset_uid and kobo_layer.get("approvedSubmissionsOnly"):
                 approved_only = True
     return approved_only
 
 
 def get_hidden_properties(asset_uid, log=print):
-    """Union of every projects.json kobotoolbox_layer[] entry's
+    """Union of every projects.json kobotoolboxLayers[] entry's
     hiddenProperties for this asset - additional to config.KOBO_HIDDEN_PROPERTIES.
 
     Known limitation:
@@ -77,7 +77,7 @@ def get_hidden_properties(asset_uid, log=print):
     """
     hidden = set()
     for project in get_projects_conf(log):
-        for kobo_layer in project.get("kobotoolbox_layer") or []:
+        for kobo_layer in project.get("kobotoolboxLayers") or []:
             if kobo_layer.get("asset") == asset_uid:
                 hidden.update(kobo_layer.get("hiddenProperties") or [])
     return hidden

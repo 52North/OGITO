@@ -31,7 +31,7 @@ export class KoboToolboxLayersService {
 		params: CreateKoboToolboxLayersParams,
 		styleService: LayerStyleService,
 	): void {
-		const koboLayers = params.loadedProject.kobotoolbox_layer ?? [];
+		const koboLayers = params.loadedProject.kobotoolboxLayers ?? [];
 		koboLayers.forEach((config) => this.koboToolboxLayerConfigs.set(config.name, config));
 
 		createKoboToolboxLayers(params, this.http, styleService);
