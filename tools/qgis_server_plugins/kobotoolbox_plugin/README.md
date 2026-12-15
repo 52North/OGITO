@@ -70,7 +70,7 @@ QGIS Server loads server plugins from the directory named by the `QGIS_PLUGINPAT
 ## Known limitations
 
 * **Repeat groups untested**: label matching assumes repeat-item keys are full paths (e.g. `members/age`) - not yet verified against a real form with repeats.
-* **Not every select type gets labels**: `or_other` (with a list name in the type string, and its generated `other` code/`<name>_other` field), `select_*_from_file` and Kobo `rank`/`score` questions show raw codes.
+* **Not every select type gets labels**: `or_other` (with a list name in the type string), `select_*_from_file` and Kobo `rank`/`score` questions show raw codes.
 * **Form versions/updates not handled**: labels and choices come from the current form version only - submissions made before a question was moved, renamed or deleted show raw paths/codes.
 * **No paging implemented**: no paging implement for retrieval of submission from KoboToolbox, max. number of submissions can be configured with `KOBO_REQUEST_LIMIT`
 * **Config per asset, not per OGITO layer**: `hiddenProperties` and `approvedSubmissionsOnly` are looked up by asset uid - if several layers use the same asset, all their settings are combined (union / any `true`).

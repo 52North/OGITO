@@ -102,7 +102,7 @@ def is_authorized(project, user_roles, admin_role):
     """
     Checks if the user has access to the project based on user's roles and the project's requiredRole from projects.json.
     
-    Mirrors projlist.component.ts's hasAccess(): `requiredRole` absent on
+    Mirrors projlist.component.ts's hasAccess() (OGITO frontend): `requiredRole` absent on
     the project -> everyone allowed; `requiredRole` present (including an
     empty list) -> only matching roles (or the admin role) are allowed.
     Only called for a project that was actually found in projects.json -
@@ -121,7 +121,7 @@ def resolve_roles_claim(claims, path):
     """
     Parse (custom) role claims from the decoded JWT.
     
-    Mirrors auth.service.ts's resolveClaim(): try `path` as a flat key
+    Mirrors auth.service.ts's resolveClaim() (OGITO frontend): try `path` as a flat key
     first (handles Auth0's dotted namespaced claim, e.g.
     "https://ogito.app/roles"), and only if that misses AND `path` contains
     a dot, fall back to splitting on '.' and traversing nested objects
@@ -208,8 +208,7 @@ def authorize(environ, start_response):
     # disable token validation in this script; only do this if the gateway in front of this service already handles validation (e.g. Apache mod_auth_openidc)
     token_validation_enabled = environ.get('OGITO_VALIDATE_TOKEN', 'true').strip().lower() not in ('false', '0', 'no', 'off')
 
-    # a Bearer access token is required either way - roles are derived only
-    # from it, never from request input
+    # a Bearer access token is required either way - roles are derived only from it, never from request input
     auth_header = environ.get('HTTP_AUTHORIZATION', '')
     if not auth_header.startswith('Bearer ') or len(auth_header) <= len('Bearer '):
         return respond('401 Unauthorized', {"errors": ["Missing or malformed Authorization header."]})

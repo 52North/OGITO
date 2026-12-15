@@ -11,32 +11,9 @@ from . import config
 
 
 class KoboToolboxService(QgsService):
-    """QGIS Server custom service - a request with &SERVICE=KOBOTOOLBOX and
-    a mandatory &asset=<kobo asset uid> is routed here. &map=<qgis project
-    path> is optional and not validated by this plugin itself - whether a
-    request is allowed at all (including, for KoboToolbox requests, whether
-    `asset` is actually registered under the project named by `map`) is
-    decided upstream, by tools/project_authz's authorize.fcgi (see its
-    kobotoolbox_authz.py) before the request ever reaches here. `map`, when
-    given, is only used to build this request's own generated attachment
-    proxy URLs (see submissions_to_geojson.py's build_attachment_proxy_url()).
-    No other query parameters are accepted. Two modes:
-
-    - &map=<path>&asset=<uid>[&lang=<label language>][&full_labels=true]:
-      fetches that KoboToolbox form's submissions (see
-      submissions_to_geojson.py for the actual KoboToolbox API logic and its
-      remaining configuration) and returns them as a GeoJSON
-      FeatureCollection, whose attachment properties are proxy URLs back to
-      this same service (see the second mode) rather than KoboToolbox's own
-      direct download_url. `lang` picks which translation of the form's
-      question/choice labels to use (default: the form's first/default
-      language). `full_labels=true` uses each question's full label as its
-      property key instead of its short technical field name (default:
-      false - the OGITO frontend always passes full_labels=true, see
-      kobotoolbox-layers.ts).
-    - &map=<path>&asset=<uid>&submission=<id>&attachment=<id>: proxies one
-      specific attachment's raw bytes straight through from KoboToolbox,
-      with its real Content-Type.
+    """QGIS Server custom service (plugin)- a request with &SERVICE=KOBOTOOLBOX and
+    a mandatory &asset=<kobo asset uid> is routed here. 
+    Serves as (QGIS Server) proxy for the KoboToolbox API.
     """
 
     def __init__(self):
@@ -49,12 +26,7 @@ class KoboToolboxService(QgsService):
         return "0.1.0"
 
     def executeRequest(self, request, response, project):
-        # request.parameters() keys are uppercased by QGIS Server regardless
-        # of how the client sent them (e.g. "asset" or "Asset" both land
-        # under "ASSET" here) - verified against a live QGIS Server
-        # instance. Note this is unrelated to SERVICE's own VALUE, which
-        # must match name() exactly ("KOBOTOOLBOX") - also verified live:
-        # "&SERVICE=kobotoolbox" (lowercase) is NOT routed here at all.
+        # request.parameters() keys are uppercased by QGIS Server regardless of how the client sent them (e.g. "asset" or "Asset" both land under "ASSET" here) 
         params = request.parameters()
 
         try:
@@ -63,25 +35,24 @@ class KoboToolboxService(QgsService):
             self._respond_error(response, e.status_code, e.error, e.message)
             return
 
-        # optional - authorization (matching &map against projects.json) now
-        # happens upstream, in project_authz; still threaded into generated
-        # attachment proxy URLs when present, see build_attachment_proxy_url()
+        #&map parameter is added to generated proxy url for attachments - &map parameter is required for upstream authentication check (/tools/project_authz)
         map_value = params.get("MAP")
 
         submission_id = params.get("SUBMISSION")
         attachment_id = params.get("ATTACHMENT")
 
+        #is proxy request for attachment
         if submission_id or attachment_id:
             if not (submission_id and attachment_id):
-                self._respond_error(response, 400, "'submission' and 'attachment' must both be given together.")
+                self._respond_error(response, 400, "'submission' and 'attachment' must both be provided together.")
                 return
-            self._proxy_attachment(response, asset_uid, submission_id, attachment_id)
+            self._proxy_attachment(response, asset_uid, submission_id, attachment_id) #returns attachment
             return
 
-        # optional - see submissions_to_geojson.py's build_geojson() docstring
         language = params.get("LANG") or None
         use_full_labels = (params.get("FULL_LABELS") or "").strip().lower() == "true"
 
+        # generate geojson with feature for each submission - attachment links are replaced with generated proxy links
         self._respond_geojson(response, asset_uid, map_value, language, use_full_labels)
 
     def _respond_geojson(self, response, asset_uid, map_value, language, use_full_labels):
@@ -114,6 +85,7 @@ class KoboToolboxService(QgsService):
         response.write(json.dumps(geojson))
 
     def _proxy_attachment(self, response, asset_uid, submission_id, attachment_id):
+        # forwards proxy url for attachment to KoboToolbox API to fetch the raw bytes 
         try:
             content, content_type = fetch_attachment(asset_uid, submission_id, attachment_id)
         except urllib.error.HTTPError as e:
@@ -135,14 +107,13 @@ class KoboToolboxService(QgsService):
             return
 
         response.setStatusCode(200)
-        response.setHeader("Content-Type", content_type)
+        response.setHeader("Content-Type", content_type) #content type from attachment
         response.write(content)
 
     def _respond_kobo_http_error(self, response, error, what):
         """Only a KoboToolbox 404 (unknown asset/submission/attachment) is
         passed on as-is. Anything else - notably 401/403 caused by this
-        server's own Kobo token - becomes 502, so the client never mistakes
-        it for a problem with its own login."""
+        server's own Kobo token - becomes 502, so the client never sees internal issues"""
         QgsMessageLog.logMessage(
             f"KoboToolbox rejected {what}: {error}",
             config.LOG_TAG,

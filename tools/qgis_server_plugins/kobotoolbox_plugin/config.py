@@ -33,7 +33,7 @@ KOBO_HIDDEN_PROPERTIES = sorted(
     | {p.strip() for p in os.environ.get("KOBO_HIDDEN_PROPERTIES", "").split(",") if p.strip()}
 )
 
-# Filesystem path to a copy of assets/configuration/projects.json
+# Filesystem path to a copy of assets/configuration/projects.json that is used for the OGITO instance
 OGITO_PROJECTS_JSON_PATH = os.environ.get("OGITO_PROJECTS_JSON_PATH", "/etc/ogito/projects.json")
 
 ALLOWED_PARAMS = {"SERVICE", "MAP", "ASSET", "SUBMISSION", "ATTACHMENT", "LANG", "FULL_LABELS"}

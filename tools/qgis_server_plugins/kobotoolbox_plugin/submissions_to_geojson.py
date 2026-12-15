@@ -1,15 +1,10 @@
 import json
-import re
 import socket
 import urllib.error
 import urllib.request
 from urllib.parse import quote
 
-# config.py holds every constant/env-var this plugin uses. Relative import
-# so this still works when loaded as part of the kobotoolbox_plugin package
-# (by kobotoolbox_service.py); falls back to a plain import so this script
-# also still runs standalone (`python3 submissions_to_geojson.py`), where a
-# relative import would fail with "no known parent package".
+# relative import inside the plugin package, plain import when run standalone
 try:
     from . import config
     from . import projects_config
@@ -17,18 +12,14 @@ except ImportError:
     import config
     import projects_config
 
-headers = {"Authorization": f"Token {config.KOBO_API_KEY}"}
+headers = {"Authorization": f"Token {config.KOBO_API_KEY}"} # KoboToolbox API key, sent with every request
 
-# Matches XLSForm relevant expressions like: selected(${develop},'6')
-OTHER_RELEVANT_RE = re.compile(r"selected\(\$\{(\w+)\},\s*'([^']+)'\)")
-
-SUBMISSION_APPROVED_LABEL = "Approved"
+SUBMISSION_APPROVED_LABEL = "Approved" # validation status label of approved submissions
 
 def get_label_string(label_val, lang_index=0):
-    """Safely extract a label string from Kobo's schemas (handles multi-language dicts/lists).
+    """Return a label string from a KoboToolbox label (string, dict or list of translations).
 
-    Prefers the translation at `lang_index`, falling back to the first non-empty
-    translation if that one is missing/blank for this particular item.
+    Uses the translation at `lang_index`, else the first non-empty one.
     """
     if isinstance(label_val, dict):
         values = list(label_val.values())
@@ -56,25 +47,16 @@ def fetch_json(url):
         return json.loads(response.read().decode("utf-8"))
 
 def is_timeout(error):
-    """True if `error` is a KoboToolbox request timeout - raised directly
-    while reading, or wrapped in a URLError while connecting."""
+    """True if `error` is a request timeout (raised directly or wrapped in a URLError)."""
     if isinstance(error, urllib.error.URLError):
         error = error.reason
     return isinstance(error, (TimeoutError, socket.timeout))
 
 def build_attachment_proxy_url(asset_uid, submission_id, attachment_id, map_value):
-    """Builds a same-origin query string back to this QGIS Server service's
-    own &SERVICE=KOBOTOOLBOX endpoint for one specific attachment, instead
-    of exposing KoboToolbox's own direct download_url. Resolved relative to
-    whatever base URL the GeoJSON itself was requested from. See
-    fetch_attachment() for the other half of this proxying.
+    """Return the query string of this service's attachment proxy for one attachment
+    (used instead of KoboToolbox's download_url).
 
-    `map_value` is optional (mirroring &map on this plugin's own requests,
-    see request_validation.py) - threaded through from whatever &map the
-    original GeoJSON request carried, if any, so generated attachment URLs
-    stay authorizable the same way (see tools/project_authz's
-    kobotoolbox_authz.py). Omitted from the URL entirely when not given,
-    rather than embedding the literal string "None".
+    `map_value`: optional; added as `&map` (needed by the upstream authorization check).
     """
     url = (
         "?service=KOBOTOOLBOX"
@@ -87,13 +69,7 @@ def build_attachment_proxy_url(asset_uid, submission_id, attachment_id, map_valu
     return url
 
 def fetch_attachment(asset_uid, submission_id, attachment_id):
-    """Fetches one attachment's raw bytes directly from KoboToolbox - the
-    exact endpoint download_url already points at
-    (.../assets/<asset>/data/<submission>/attachments/<attachment>/,
-    verified to directly return the binary with its real Content-Type, not
-    a redirect) - for the QGIS Server plugin to proxy back to its own
-    caller. Returns (content_bytes, content_type).
-    """
+    """Fetch one attachment from KoboToolbox; returns (bytes, content type)."""
     url = (
         f"{config.KOBO_URL}/api/v2/assets/{quote(str(asset_uid), safe='')}"
         f"/data/{quote(str(submission_id), safe='')}"
@@ -105,56 +81,35 @@ def fetch_attachment(asset_uid, submission_id, attachment_id):
         return response.read(), content_type
 
 def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=None, language=None, use_full_labels=False):
-    """Fetches the KoboToolbox form schema and submissions, and builds a
-    GeoJSON FeatureCollection dict from them. Does not write anything to
-    disk - callers decide what to do with the result (main() below writes it
-    to a local OUTPUT_FILE for the CLI use case; the QGIS Server plugin
-    instead returns it directly as the HTTP response body).
+    """Fetch the form schema and submissions of an asset and return them as a
+    GeoJSON FeatureCollection dict.
 
-    `log` receives the same progress messages main() used to print()
-    directly - the plugin passes a QGIS logging callback instead, since
-    writing to stdout from within a running QGIS Server (FastCGI) process
-    would corrupt its response stream.
+    `asset_uid`: KoboToolbox asset id (survey)
+    `proxy_attachments`: if True, attachment fields are proxy URLs of this
+        service (see build_attachment_proxy_url()), else KoboToolbox download URLs
+    `map_value`: optional; added as `&map` to the proxy URLs
+    `language`: preferred label language (default: first language)
+    `use_full_labels`: if True, property keys are question labels, else field paths
 
-    `asset_uid` is mandatory - both callers (the service plugin, from the
-    request's own `&asset` parameter, and main(), from its own local
-    default) always pass it explicitly.
-
-    `proxy_attachments`: if True, attachment fields are same-origin proxy
-    URLs back to this QGIS Server service (see build_attachment_proxy_url())
-    instead of KoboToolbox's own direct download_url - only meaningful when
-    the result is actually served through that service. The CLI's static
-    file export (main()) leaves this False, since a relative proxy URL
-    would be meaningless once written to a standalone .geojson file with no
-    QGIS Server to resolve it against.
-
-    `map_value`: required whenever `proxy_attachments` is True - the
-    request's own validated &map value, threaded into each generated
-    attachment proxy URL (see build_attachment_proxy_url()) since
-    kobotoolbox_service.py requires &map on every request, including those.
-
-    `language`/`use_full_labels`: optional per-request overrides for which
-    translation to use and whether to use full question labels as property
-    keys at all - the service plugin threads these through from the
-    request's own &lang/&full_labels parameters (see kobotoolbox_service.py
-    and request_validation.py's ALLOWED_PARAMS); main() leaves them at their
-    defaults (first/default language, short technical field names).
+    Raises ProjectsConfigError if projects.json can't be loaded.
     """
+
     # ==========================================
-    # 2. Fetch Form Schema & Build Label Map
+    # 1. Layer configuration (projects.json)
     # ==========================================
-    # approvedSubmissionsOnly / hiddenProperties resolved up front: raises
-    # ProjectsConfigError (fail closed) before any KoboToolbox call if
-    # projects.json can't be loaded and no previously loaded copy exists
+    # resolved before any KoboToolbox request
     approved_only = projects_config.get_approved_submissions_only(asset_uid, log=log)
     layer_hidden_properties = projects_config.get_hidden_properties(asset_uid, log=log)
 
+    # ==========================================
+    # 2. Fetch form schema & build label maps
+    # ==========================================
     asset_path = quote(str(asset_uid), safe='')
 
     log("Fetching form schema...")
     asset_data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_path}.json")
 
-    # Resolve which translation index to read labels from
+    # translation index of the preferred language; first language as fallback
     translations = asset_data['content'].get('translations') or []
     if language is None:
         lang_index = 0
@@ -174,25 +129,24 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         if l_name and c_name is not None:
             label_map.setdefault(l_name, {})[str(c_name)] = c_label
 
-    # Build Question to List Map: {question_path: list_name}
-    # Build Other-Text Map: {select_question_path: {"other_code": code, "other_field": other_question_path}}
-    # Build Question Label Map: {question_path: real, disambiguated question label}
+    # question_to_list: {question_path: list_name}
+    #     e.g. {"place/type": "place_types"}
+    # question_labels:  {question_path: disambiguated label} (built below)
+    #     e.g. {"place/type": "Place: Type", "building/type": "Building: Type"}
+    #
+    # All maps are keyed by the full data path ($xpath), never by leaf name.
+    # A submission field is matched only if its key equals a schema path:
+    #   schema question $xpath "place/type", list "place_types" (1 = "Park", 2 = "Lake")
+    #   submission {"place/type": "1 2", "place/type_other": "Pond"}
+    #     -> "Place: Type": "Park, Lake", "Place: Other type": "Pond"   (use_full_labels=True)
+    #     -> "place/type": "Park, Lake", "place/type_other": "Pond"     (use_full_labels=False)
+    #   submission key "type" or "survey/place/type" (no exact match)
+    #     -> kept as is with raw value, e.g. "type": "1 2"
     question_to_list = {}
-    other_field_map = {}
 
-    # Labels are free text, not identifiers, so two questions can legitimately share
-    # the same wording (e.g. "Kommentar" repeated in several groups). Collect one
-    # entry per question first, so colliding labels can be disambiguated afterwards
-    # with their enclosing group's label instead of silently overwriting each other.
-    # All lookups below are keyed by the question's full data path ($xpath,
-    # e.g. "qualify/type") only - never by short name / leaf name, so a field
-    # can't pick up another group's label, choice list or "other" text. A
-    # data field without an exact match keeps its raw path and raw codes.
     raw_label_entries = []  # (path, label_text, parent_group_label)
     group_stack = []
     schema_paths = set()
-    name_to_paths = {}  # short name -> full paths, to resolve ${name} references
-    other_candidates = []  # (other_text_path, relevant expression)
 
     for q in asset_data['content'].get('survey', []):
         q_type = str(q.get('type', ''))
@@ -202,8 +156,6 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
 
         if path:
             schema_paths.add(path)
-            if name:
-                name_to_paths.setdefault(name, set()).add(path)
 
         if q_type in ('end_group', 'end_repeat'):
             if group_stack:
@@ -219,7 +171,7 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
             continue
 
         if q_type.startswith(('select_one', 'select_multiple')):
-            # Kobo stores the list name either directly in the type string or in 'select_from_list_name'
+            # list name is in 'select_from_list_name' or in the type string
             list_name = q.get('select_from_list_name')
             if not list_name and ' ' in q_type:
                 list_name = q_type.split(' ', 1)[1]
@@ -227,31 +179,8 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
             if list_name and path:
                 question_to_list[path] = list_name
 
-        elif q_type == 'text' and name and name.endswith('_other') and path:
-            other_candidates.append((path, q.get('relevant') or ''))
-
-    # Link "Other" free-text fields to the select (by full path) and option code
-    # that reveals them, e.g. relevant="${develop} = '3' and selected(${develop},'6')".
-    # ${name} is resolved to the select's full path; ambiguous names are skipped.
-    for other_path, relevant in other_candidates:
-        match = OTHER_RELEVANT_RE.search(relevant)
-        if not match:
-            continue
-        select_name, other_code = match.group(1), match.group(2)
-        select_paths = name_to_paths.get(select_name, set())
-        if len(select_paths) != 1:
-            log(f"Warning: cannot resolve ${{{select_name}}} in relevant of {other_path} to a unique question.")
-            continue
-        other_field_map[next(iter(select_paths))] = {"other_code": other_code, "other_field": other_path}
-
-    other_field_paths = {info["other_field"] for info in other_field_map.values()}
-
-    # combined once here (not per-row) - checked against the exact RAW field
-    # path inside flatten_fields(), before use_full_labels relabeling, so a
-    # configured technical field path (e.g. "respondent/age") is still
-    # correctly hidden even when the output uses full question labels
-    # instead (see resolve_display_key() below). Exact path only, no
-    # leaf-name fallback, so "age" never hides an unrelated "other/age".
+    # global defaults + layer config; matched against the exact raw field path
+    # (before relabeling), e.g. "respondent/age"
     hidden_properties = set(config.KOBO_HIDDEN_PROPERTIES) | layer_hidden_properties
     matched_hidden_properties = set()
 
@@ -261,12 +190,10 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         return key
 
     def flatten_fields(fields, att_map, prefix=""):
-        """Flatten one row (or one repeat-group iteration) into GeoJSON properties.
+        """Flatten one submission (or repeat iteration) into GeoJSON properties.
 
-        Repeat groups come back from Kobo as a list of answer-dicts (one per
-        repetition) instead of flat columns, so they are recursed into here and
-        each iteration is disambiguated with a 1-based counter in its key
-        (e.g. "Haushaltsmitglied_1/Alter", "Haushaltsmitglied_2/Alter").
+        Repeat groups (lists of dicts) are flattened recursively with a 1-based
+        counter in the key, e.g. "household_1/age", "household_2/age".
         """
         result = {}
 
@@ -274,54 +201,36 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
             if key == '_geolocation':
                 continue
 
-            # "Other" free-text fields are merged into their select field's label below,
-            # so they are not emitted as standalone properties.
-            if key in other_field_paths:
-                continue
-
-            # dropped before relabeling (see hidden_properties above)
             if key in hidden_properties:
                 matched_hidden_properties.add(key)
                 continue
 
             display_key = f"{prefix}{resolve_display_key(key)}"
 
-            # Repeat group: a list of one answer-dict per repetition
+            # repeat group: one dict per repetition
             if isinstance(val, list) and val and all(isinstance(item, dict) for item in val):
                 for idx, item in enumerate(val, start=1):
                     result.update(flatten_fields(item, att_map, prefix=f"{display_key}_{idx}/"))
                 continue
 
-            # 1. Media Field Replacement
+            # media field: file name -> attachment URL
             if isinstance(val, str) and val in att_map:
                 result[display_key] = att_map[val]
                 continue
 
-            # 2. Label Mapping: Replace the raw technical code(s) with the actual label(s)
+            # select field: choice code(s) -> label(s)
             list_name = question_to_list.get(key)
 
             if list_name and val is not None and list_name in label_map:
                 val_str = str(val)
                 codes = val_str.split(' ') if ' ' in val_str else [val_str]
-                other_info = other_field_map.get(key)
-
-                labels = []
-                for code in codes:
-                    label_text = label_map[list_name].get(code, code)
-                    if other_info and code == other_info["other_code"]:
-                        other_val = fields.get(other_info["other_field"])
-                        if other_val:
-                            label_text = f"{label_text}: {other_val}"
-                    labels.append(label_text)
-
-                result[display_key] = ', '.join(labels)
+                result[display_key] = ', '.join(label_map[list_name].get(code, code) for code in codes)
             else:
-                # Keep the raw value (non-select fields, or codes without a matching list)
                 result[display_key] = val
 
         return result
 
-    # Disambiguate: only touch labels that actually collide across different questions.
+    # duplicate labels are prefixed with their group label, e.g. "Group: Comment"
     label_to_ids = {}
     for primary_id, label_text, _ in raw_label_entries:
         label_to_ids.setdefault(label_text, set()).add(primary_id)
@@ -334,9 +243,7 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         else:
             display_label = label_text
 
-        # Extremely rare fallback: even the group-qualified label still collides
-        # (e.g. two identically-labeled questions in the very same group).
-        # Append a counter rather than letting one silently overwrite the other.
+        # still duplicate (same label in the same group): append a counter
         final_label = display_label
         suffix = 2
         while final_label in claimed_labels and claimed_labels[final_label] != primary_id:
@@ -347,13 +254,13 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         question_labels[primary_id] = final_label
 
     # ==========================================
-    # 3. Fetch Submissions Data
+    # 3. Fetch submissions
     # ==========================================
     log("Fetching submissions...")
     data = fetch_json(f"{config.KOBO_URL}/api/v2/assets/{asset_path}/data.json?offset=0&limit={config.KOBO_REQUEST_LIMIT}")
     submissions = data.get('results', [])
 
-    # filter only approved submissions depending on project configuration
+    # applied after the fetch, so KOBO_REQUEST_LIMIT caps the unfiltered count
     if approved_only:
         total = len(submissions)
         submissions = [
@@ -367,13 +274,13 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
         return {"type": "FeatureCollection", "features": []}
 
     # ==========================================
-    # 4. Construct GeoJSON Features
+    # 4. Build GeoJSON features
     # ==========================================
     log(f"Processing {len(submissions)} submissions...")
     features = []
 
     for row in submissions:
-        # A. Setup Geometry
+        # geometry from _geolocation [lat, lon]
         geom = None
         if '_geolocation' in row and isinstance(row['_geolocation'], list) and len(row['_geolocation']) >= 2:
             lat, lon = row['_geolocation'][0], row['_geolocation'][1]
@@ -383,11 +290,7 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
                     "coordinates": [float(lon), float(lat)]
                 }
 
-        # B. Setup Attachment Lookup for this row: either KoboToolbox's own
-        # download_url (default), or - if proxy_attachments is set - a
-        # same-origin proxy URL back to this QGIS Server service instead
-        # (see build_attachment_proxy_url() and the proxy_attachments
-        # docstring above).
+        # attachment file name -> proxy URL or KoboToolbox download_url
         submission_id = row.get('_id')
         att_map = {}
         if '_attachments' in row:
@@ -398,33 +301,26 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
                 elif not proxy_attachments:
                     att_map[basename] = att.get('download_url')
 
-        # C. Build Properties (recurses into repeat groups, see flatten_fields)
         properties = flatten_fields(row, att_map)
 
-        # D. Strip Kobo's internal "_"-prefixed metadata properties, keeping
-        # only "_id" and "_submission_time" (renamed to "id" and
-        # "submission_time"). Configured hidden properties (hidden_properties
-        # above) are already dropped inside flatten_fields(), before
-        # relabeling - not repeated here.
+        # drop "_"-prefixed metadata except _id / _submission_time (renamed)
         properties = {
             ('id' if k == '_id' else 'submission_time' if k == '_submission_time' else k): v
             for k, v in properties.items()
             if k in ('_id', '_submission_time') or not k.startswith('_')
         }
 
-        # E. Ensure "submission_time" is always the last property
+        # submission_time as last property
         if 'submission_time' in properties:
             properties['submission_time'] = properties.pop('submission_time')
 
-        # F. Append to Feature List
         features.append({
             "type": "Feature",
             "geometry": geom,
             "properties": properties
         })
 
-    # layer-configured entries only - global defaults like meta/deprecatedID
-    # legitimately appear in just some submissions/forms
+    # warn for layer entries only; global defaults may legitimately be absent
     unmatched = layer_hidden_properties - matched_hidden_properties - schema_paths
     if unmatched:
         log(f"Warning: hiddenProperties {sorted(unmatched)} match no field path of asset {asset_uid} "
@@ -437,11 +333,8 @@ def build_geojson(log=print, asset_uid=None, proxy_attachments=False, map_value=
 
 
 def main():
-    """CLI entry point: builds the GeoJSON (see build_geojson()) and writes
-    it to OUTPUT_FILE, printing progress straight to the console. KOBO_ASSET_UID/
-    OUTPUT_FILE are local here, not in config.py - nothing else needs them.
-    """
-    KOBO_ASSET_UID = ""  # fill in a real asset uid for local/manual runs
+    """CLI entry point: writes the GeoJSON of KOBO_ASSET_UID to OUTPUT_FILE."""
+    KOBO_ASSET_UID = ""  # set an asset uid for local runs
     OUTPUT_FILE = "kobo_submissions.geojson"
 
     geojson_output = build_geojson(log=print, asset_uid=KOBO_ASSET_UID)
