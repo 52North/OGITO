@@ -11,6 +11,7 @@ OGITO was originally developed by the [Faculty of Geo-Information Science and Ea
   - [Deployment](#deployment)
     - [Requirements](#requirements)
     - [Login](#login)
+    - [Access Control](#access-control)
     - [Development Setup](#development-setup)
       - [Build](#build)
       - [Development server](#development-server)
@@ -44,8 +45,13 @@ The backend mainly consists of an instance of [QGIS Server](https://docs.qgis.or
 
 ### Login
 By default OGITO allows anonymous login. This setting should not be used for production deployment. User is logged in as anonymous after clicking the Login button on the top right. 
-Proper authentication can be activated in the [application settings](#app-configuration) For authentication OGITO currently uses [AUTH0](https://auth0.com/) (registration required - free tier only).
-At Auth0, a _singe page web application_ must be created an configured according to the URL of the OGITO deployment (can be _http://localhost:4200/_ for development setup).
+Proper authentication can be activated in the [application settings](#app-configuration) (`requireAuth`, `auth.*`). OGITO works with any OpenID Connect (OIDC) compliant identity provider, e.g. [Auth0](https://auth0.com/) or [Keycloak](https://www.keycloak.org/).
+At the identity provider, a _single page application_ client (Authorization Code + PKCE) must be registered and configured with the URL of the OGITO deployment as allowed redirect/logout URL and web origin (can be _http://localhost:4200/_ for development setup). User roles must be included in the ID token under the claim configured in `auth.rolesClaim`.
+
+### Access Control
+The OGITO app does not protect backend services (e.g. QGIS Server) itself. A project's [`requiredRole`](#project-configuration) only hides the project in the app - it does not block requests to the backend.
+Access control must be enforced in front of the backend. The preferred option is the [authorization script](./tools/project_authz/README.md), which checks the user's access token and roles against the `requiredRole` of the requested project.
+
 ### Development Setup
 This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 9.1.1. In order to build and run the project locally [Angular CLI must be installed](https://angular.io/guide/setup-local#install-the-angular-cli)
 #### Build
@@ -118,6 +124,7 @@ Each project must registered in the project configuration (JSON) file. The locat
 |ratingLayerLimits | overrides min and max values for rating sliders for a specific rating layer | e.g `"[{"layerName": "Rating", "min": 1, "max": 15}]`, optional, **Experimental**: this option is experimental and might be changed or removed in the future,  |
 |defaultBackgroundLayer | list of default background layers (OpenStreetMap and/or external OGC WMS) added directly to the map - not proxied via QGIS Server - see [Default Background Layers](#default-background-layers) for the full property reference | optional, e.g. `[{"type": "OSM", "name": "OpenStreetMap"}]` |
 | requiredRole | restricts the project to users that have at least one of the listed roles (role names are compared against the current user's roles). If this property is **not set at all**, the project is shown to everyone (including anonymous users). If it **is set to an empty array**, the project is hidden from everyone except admins. Users with the configured `auth.adminRole` (see [application configuration](#app-configuration)) always see all projects regardless of this setting.| e.g `["admin", "surveyor"]`, or `[]` to restrict to admins only, optional. **This settings is UI-only convenience not actual access control; the actual access control must be established by the backend!!!**  |
+| kobotoolbox_layer | list of layers showing KoboToolbox submissions, see [KoboToolbox Layers](#kobotoolbox-layers) | optional, e.g. `[{"name": "Survey", "group": "KoboToolbox", "asset": "aBcDeFgHiJkLmNoPqRsTuV"}]` |
 
 
 
@@ -214,6 +221,21 @@ It is encouraged to use this mechanism for background layers instead of retrievi
   ```
 
 </details>
+
+#### KoboToolbox Layers
+`kobotoolbox_layer` is a list of map layers, each showing the submissions of one KoboToolbox survey form (asset) as point features. Submissions are retrieved via the KoboToolbox QGIS Server plugin, which must be deployed - see the [KoboToolbox plugin documentation](./tools/qgis_server_plugins/kobotoolbox_plugin/README.md).
+
+| Property | Type | Required | Description | Example |
+| :--- | :--- | :--- | :--- | :--- |
+| `name` | String | Yes | Display name of the layer in the layer panel. | `"Survey"` |
+| `group` | String | Yes | Layer panel group the layer is added to (created if it doesn't exist). | `"KoboToolbox"` |
+| `asset` | String | Yes | Asset uid of the KoboToolbox form. | `"aBcDeFgHiJkLmNoPqRsTuV"` |
+| `icon` | String | No | Point symbol: relative path, URL or Base64 data URL. Default style if not set. | `"/assets/img/marker.png"` |
+| `iconHeightPxl` | Number | No | Height of the point symbol in pixels. Default: `42`. | `38` |
+| `approvedSubmissionsOnly` | Boolean | No | Show only submissions with validation status "Approved". Default: `false`. **Evaluated in the backend only.** | `true` |
+| `hiddenProperties` | Array of String | No | Submission fields that are removed from the features, as exact field paths (group/field). Added to the plugin's default hidden fields. **Evaluated in the backend only.** | `["respondent/age", "place/accuracy"]` |
+
+`approvedSubmissionsOnly` and `hiddenProperties` are not read by the OGITO app. The KoboToolbox plugin reads them from `projects.json` and applies them before submissions are returned, so the plugin must have access to the same `projects.json` file - see the [plugin configuration](./tools/qgis_server_plugins/kobotoolbox_plugin/README.md#configuration).
 
 ### Starter Project
 The directory `starter_project` contains a minmal QGIS project which meets the technical requirements of OGITO. The (Postgis) database dump can be used to setup all required database tables.
