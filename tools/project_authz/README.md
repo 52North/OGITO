@@ -105,6 +105,53 @@ Example for Apache with `mod_fcgid` on Debian/Ubuntu, script folder `/var/www/sc
    </Directory>
    ```
 
+### Apache gateway (`mod_authnz_fcgi`)
+
+Apache httpd has no HTTP-based authorization request, so for an Apache gateway `authorizer.py` runs the same checks as a FastCGI *authorizer* on a TCP port (default `9000`, `OGITO_AUTHZ_FCGI_PORT`). It loads `authorize.fcgi` unchanged, reads the [environment variables](#environment-variables) from its own environment and takes the original request's query string and `Authorization` header directly like:
+
+```
+OGITO_VALIDATE_TOKEN=false /var/www/scripts/venv/bin/python3 /var/www/scripts/authorizer.py
+```
+
+Gateway configuration: `mod_auth_openidc` validates the token, the authorizer only checks project and roles (`mod_auth_openidc` and `mod_authnz_fcgi` enabled):
+```
+# server level, outside <VirtualHost>
+AuthnzFcgiDefineProvider authz ogito_authz fcgi://localhost:9000/
+
+# inside <VirtualHost>
+OIDCOAuthVerifyJwksUri "https://<tenant>/.well-known/jwks.json"
+OIDCOAuthRemoteUserClaim sub
+<Location "/qgis/">
+    AuthType oauth20
+    CGIPassAuth On
+    AuthzSendForbiddenOnFailure On
+    <RequireAll>
+        Require valid-user
+        Require claim "iss:https://<tenant>/"
+        Require claim "aud:https://<your api>"
+        Require ogito_authz
+    </RequireAll>
+</Location>
+
+# ModSecurity (mod_security2): reject requests QGIS Server reads differently (see Known limitations)
+SecRuleEngine On
+SecRequestBodyAccess On
+SecRequestBodyLimit 16777216
+SecRequestBodyNoFilesLimit 16777216
+SecRequestBodyInMemoryLimit 16777216
+SecRequestBodyLimitAction Reject
+SecRule REQUEST_METHOD "@unconditionalMatch" "id:1000,phase:1,pass,nolog,ctl:requestBodyProcessor=URLENCODED"
+SecRule QUERY_STRING "@rx (?:^|&)((?i:map|service|asset))=([^&]*)&(?:.*&)?(?i:\1)=(?!\2(?:&|$))" "id:1001,phase:1,deny,status:403,t:none,t:urlDecode"
+<Location "/qgis/">
+    SecRule ARGS_POST_NAMES "@rx (?i)^(map|service|asset)$" "id:1002,phase:2,deny,status:403"
+</Location>
+```
+A missing or invalid token returns `401`, every other denial `403` (the authorizer's status codes are not passed on). Legend URLs advertised by QGIS Server must contain the `map` parameter (QGIS Server's advertised WMS URL), otherwise legend requests are rejected.
+
+mod_security2 settings:  
+* `SecRequestBodyInMemoryLimit` must be as large as the body limit: with disk buffering (default above 128 KB) the connection is dropped.
+* Do not load the OWASP Core Rule Set (Debian/Ubuntu package `modsecurity-crs`, installed as a recommended package of `libapache2-mod-security2`): because it parses XML bodies as form data, its XSS rules block WFS POST requests (HTTP 403). Install with `apt install --no-install-recommends libapache2-mod-security2` or remove `modsecurity-crs`.
+
 ### Local execution
 
 Run the script directly in a terminal (from this folder, with a virtual environment `venv` created here and `requirements.txt` installed). Configuration is taken from the shell environment:
@@ -122,4 +169,10 @@ In a terminal the script doesn't start a server. It sends one test request for `
 ## Known limitations
 
 * The security boundary is the QGIS project file, not the project entry in the OGITO frontend - see [Access Control Concepts](#access-control-concepts).
+* **The script must see the same parameters as QGIS Server.** It checks the first `map`/`service`/`asset` of the query string, but QGIS Server
+  * uses the **last** occurrence of a parameter, matched case-insensitively (`?map=<open project>&MAP=<restricted project>`),
+  * reads parameters from **any request body that isn't XML**, whatever its `Content-Type`; body parameters override the query string,
+  * ignores `map` entirely if `QGIS_PROJECT_FILE` is set.
+
+  The caller (gateway) must therefore reject repeated `map`/`service`/`asset` parameters with different values (identical repeats are harmless; OpenLayers adds `SERVICE`/`VERSION` a second time) and request bodies containing them (see [Apache gateway](#apache-gateway-mod_authnz_fcgi)), and `QGIS_PROJECT_FILE` must not be set.
 * **⚠ Docker: `projects.json` changes may not be picked up**: with `projects.json` bind-mounted as a single file, an edit saved by most editors is never seen by the running container - restart the containers after changing `projects.json` (e.g. `requiredRole`); with Docker Desktop, restart Docker Desktop itself.
