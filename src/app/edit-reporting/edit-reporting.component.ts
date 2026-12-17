@@ -111,7 +111,7 @@ export class EditReportingComponent implements OnInit {
         err => {
           console.log("Error while uploading file  " + this.imageFile.name);
           console.error(err);
-          alert("Could not upload image to the server. \n " + err["error"]["error"])
+          alert("Could not upload image to the server. \n " + (err.error?.message || err.error?.error || err.message))
         }
       ).add(() => {this.uploadPending = false, this.uploadProgress = 0})
     }else{

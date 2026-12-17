@@ -37,9 +37,9 @@ The backend mainly consists of an instance of [QGIS Server](https://docs.qgis.or
 ## Deployment
 ### Requirements
 - Web Server with FastCGI runtime (e.g Apache2 or NGINX) for hosting QGIS Server and serving the OGITO app
-- QGIS Server (3.x)
+- QGIS Server 3.44 with Python plugin support and the [OGITO services plugin](tools/qgis_plugins/README.md)
 - PostGIS (other Database supported by QGIS can be used as well)
-- NodeJS (14.20.x, 16.13.x or 18.10.x), only required for image upload and development
+- NodeJS (14.20.x, 16.13.x or 18.10.x), only required for frontend development
 - (Python (3.x), only required to execute the [script to extract street data](#street-search))
 
 ### Login
@@ -67,8 +67,8 @@ OGITO has a global app configuration file for settings that affect the deploymen
 | qgisServerUrl  |  base URL of the QGIS Server instance | e.g "http://localhost:8380/?" or "https://myogito.com/cgi-bin/qgis_mapserv.fcgi?"  |
 | qgisServerProjectFolder |  folder containing all .qgs QGIS project files for all projects on the server | e.g. "/etc/qgisserver/"  |
 | projectConfigurationFile  | URL path of project configuration (JSON) file | e.g. "./assets/configuration/projects.json"  (resolves to http://localhost:4200/assets/configuration/projects.json)|
-| imageUploadService  |  URL of the [image upload service](#image-upload)  |  a typical (proxy) setup would be for example "http://localhost:5000/images/" |
-| imageUploadFolder |  URL path to folder containing uploaded user images | e.g. "/assets/img/userimg/ogito/uploads/"  (resolves to http://localhost:4200/assets/img/userimg/ogito/uploads/ |
+| imageUploadService | URL for multipart image uploads | `http://localhost:8380/?SERVICE=OGITO&REQUEST=Image` |
+| imageUploadFolder | URL prefix prepended to the returned filename | `http://localhost:8380/?SERVICE=OGITO&REQUEST=Image&FILENAME=` |
 | wmsVersion | version of the OGC Web Map Serivce interface that is used to retrieve map data from QGIS Server  |  e.g. "1.3.0" |
 | wfsVersion | version of the OGC Web Feature Serivce interface that is used to retrieve and upload vector data from/to QGIS Server  |  e.g. "1.1.0" |
 | srs |   EPSG code for the map projection (supported projections are EPSG:3857 (Web Mercator), EPSG:4326 (WGS84), EPSG:25832 (UTM 32), EPSG:28992 (Amersfoort))| e.g. "EPSG:3857", QGIS service must be able to serve data in this projection | 
@@ -77,7 +77,7 @@ OGITO has a global app configuration file for settings that affect the deploymen
 |auth.clientId| authentication: client id of the [auth0](https://auth0.com/) application| e.g. "abeadsadssaDJo12das", only required if `requireAuth: true`|
 
 ### Image Upload
-The mapping of user observations supports the upload of user images. For this purpose the Image Upload Service must be deployed and configured. See [documentation for the image upload service](https://github.com/52North/OGITO/tree/main/tools/image_upload) and [application configuration](#app-configuration) parameters `imageUploadService` and `imageUploadFolder`.
+The starter QGIS Server includes the [OGITO services plugin](tools/qgis_plugins/README.md). Configure `imageUploadService` and `imageUploadFolder` for your deployment. Keep previously published image URLs accessible when migrating existing observations.
 
 ## Publish Project
 The content (layers) of an OGITO project are defined in a QGIS project that is pusblished by QGIS server. Use the starter QGIS project and the (POSTGIS) database backup to initialize a new project.
@@ -107,7 +107,7 @@ Each project must registered in the project configuration (JSON) file. The locat
 | labels | look up table to override property names in dialogs (e.g. feature info) per layer, unlike layer properties in the QGIS project file the overrides can contain special or whitespace characters | e.g. `{"MyLayer":{ "propertyOne": "Property 1!"}}`, optional |
 | rateMeasureLayers | list of layers with ranked properties (measures); ranked properties can receive a (single) rating (1-5) for each feature; for _rateMeasureLayers_ there is a additional _Rate Measures_ button in the editing toolbar; also see [requirements](#qgis-project-requirements) for setting up rating layers  | e.g. `["rankingLayerA", "RankingLayerB"]` |
 | streetSearch | configures the technical street search layer and feature property containing the street name (optional, street search deactivated if not set) | e.g. `{"layerName": "streets_layer", "property": "streetname"}`, optional, **Deprecated**: Street Search is considered deprecated and might be removed in the future, consider using the `geocoder` option instead | 
-| geocoder | configures geocoding background services, (optional, geocoding component is deactivated if not configured) | e.g. `{"baseUrl": "http://localhost:8080/geocode", "limit": 10, autoComplete": true}`, optional, ([see](#geocoder))| 
+| geocoder | configures geocoding background services, (optional, geocoding component is deactivated if not configured) | e.g. `{"baseUrl": "http://localhost:8380/?SERVICE=OGITO&REQUEST=Geocode", "limit": 10, "autoComplete": true}`, optional, ([see](#geocoder))|
 |defaultVisibleLayers | list of layers that are visible by default when app is started | e.g `["Topographic Map (OSM)", "My Custom Layer"]` , optional |
 |ratingLayerLimits | overrides min and max values for rating sliders for a specific rating layer | e.g `"[{"layerName": "Rating", "min": 1, "max": 15}]`, optional, **Experimental**: this option is experimental and might be changed or removed in the future,  |
 |defaultBackgroundLayer | if `defaultBackgroundLayer: true` a OSM background layer is automatically added to the map; the map tiles are directly retrieved from OSM and not proxied via QGIS server | optional, **Experimental**: this option is experimental and might be changed or removed in the future |
@@ -142,7 +142,7 @@ Each project must registered in the project configuration (JSON) file. The locat
       "sketchLayerPoints": "sketch_points", 
       "customSketchLayerPoints": "sketch_custom_points",
       "geocoder": {
-        "baseUrl": "http://localhost:8080/geocode",
+        "baseUrl": "http://localhost:8380/?SERVICE=OGITO&REQUEST=Geocode",
         "limit": 10,
         "autoComplete": true
       },
@@ -207,7 +207,7 @@ Each layer that is added to the corresponding QGIS project and published via QGI
 The [starter project](#starter-project) contains examples for layers that use external services (WMS) and data from a (PostGIS) database.
 
 ### Geocoder
-The OGITO application features a geocoding component for address search on the map. The geocoding components requires a backend service that needs to deployed seperately. This repository ([`./tools/geopy_geocoder`](./tools/geopy_geocoder/README.md)) contains a reference implementation for the geocoding backend that can be used in a FastCGI runtime (like Apache HTTP server with fcgi mod enabled). The reference implementation is a wrapper for external geocoding services like Photon, Nominatiom or Google Maps.  
+The OGITO services plugin handles address search through Photon. Set the project's geocoder base URL to the QGIS Server endpoint shown above.
 The geocoding backend must be configured for each project in the [project configuration (`geocoder`)](#project-configuration). If no configuration is provided the geocoding component is not available in the OGITO application for the specific project.
 
 ### Street Search

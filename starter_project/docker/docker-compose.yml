@@ -2,12 +2,14 @@ version: "3.3"
 name: ogito_starter
 services:
   qgis_server:
-    image: camptocamp/qgis-server:3.44
+    platform: linux/amd64
+    build: ../../tools/qgis_plugins
     volumes:
+      - images:/var/lib/ogito/images
       - '../ogito_starter.qgs:/etc/qgisserver/ogito_starter.qgs'
       - './pg_service.conf:/etc/qgisserver/pg_service.conf'
     ports:
-      - 8380:80
+      - 8380:8080
     depends_on:
       - db
     networks:
@@ -19,6 +21,7 @@ services:
       - QGIS_SERVER_LANDING_PAGE_PROJECTS_DIRECTORIES=/etc/qgisserver
       - PGSERVICEFILE=/etc/qgisserver/pg_service.conf
   db:
+    platform: linux/amd64
     image: postgis/postgis:16-3.4-alpine
     environment:
       - POSTGRES_USER=postgres
@@ -33,6 +36,7 @@ services:
       - './init_db.sh:/docker-entrypoint-initdb.d/init_db.sh'
       - '../ogito_starter_db.dump:/tmp/ogito_starter_db.dump'
 volumes:
+  images:
   postgresdata_starter:
 
 networks:

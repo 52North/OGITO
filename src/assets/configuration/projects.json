@@ -3,6 +3,7 @@
   "name": "OGITO Starter",
   "qgisProjectFilename": "ogito_starter.qgs",
   "thumbnail": "https://raw.githubusercontent.com/52North/OGITO/refs/heads/main/company_logo.png",
+  "geocoder": {"baseUrl": "http://localhost:8380/?SERVICE=OGITO&REQUEST=Geocode", "limit": 5, "autoComplete": false},
   "minZoom": 14,
   "maxZoom": 21,
   "initZoom": 15,

@@ -1,0 +1,9 @@
+[general]
+name=OGITO services
+description=Image storage and address search for OGITO
+version=1.0
+qgisMinimumVersion=3.44
+author=OGITO contributors
+email=
+repository=https://github.com/52North/OGITO
+server=True

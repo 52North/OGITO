@@ -200,9 +200,9 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 		const params: GeocodingRequestParams = {
 			address: query,
 			limit: this.limit,
-			bbox: this.bboxRequestParam,
-			proximity: this.proximityRequestParam,
 		};
+		if (this.bboxRequestParam) params.bbox = this.bboxRequestParam;
+		if (this.proximityRequestParam) params.proximity = this.proximityRequestParam;
 
 		this.sendGeocodingRequest(params);
 	}

@@ -53,18 +53,9 @@
             "groupName": "starter project dependencies"
         },
         {
-            "description": "All dependencies of image upload script",
-            "matchFileNames": [
-                "tools/image_upload/**"
-            ],
-            "groupName": "tool image upload dependencies"
-        },
-        {
-            "description": "All dependencies of geopy geocoder script",
-            "matchFileNames": [
-                "tools/geopy_geocoder/**"
-            ],
-            "groupName": "tool geopy geocoder dependencies"
+            "description": "OGITO QGIS Server plugin and image",
+            "matchFileNames": ["tools/qgis_plugins/**"],
+            "groupName": "QGIS plugin dependencies"
         }
     ]
 }

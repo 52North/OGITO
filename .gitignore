@@ -54,8 +54,7 @@ src/**/*.tif
 src/**/*.tiff
 src/**/*.rrd
 
-tools/image_upload/images
-tools/image_upload/node_modules
+__pycache__/
 tools/street_names
 
 #src/assets/configuration/

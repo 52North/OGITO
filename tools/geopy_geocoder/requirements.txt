@@ -1,2 +1,0 @@
-geopy ==2.5.0
-flipflop == 1.0.0
