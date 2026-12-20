@@ -92,6 +92,7 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 				(data) => {
 					if (data) {
 						this.reset();
+						this.clientCache.clear(); // Clear previous project's cache
 						this.projectConfig = data;
 						this.bboxRequestParam = this.getBboxParam(data);
 						this.proximityRequestParam = this.getProximityParam(data);
