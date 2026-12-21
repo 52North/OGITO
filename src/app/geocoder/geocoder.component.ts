@@ -19,7 +19,7 @@ import { Style, Stroke, Fill } from "ol/style";
 import CircleStyle from "ol/style/Circle";
 import { MatSelect } from "@angular/material/select";
 import { Subject } from "rxjs";
-import { debounceTime, distinctUntilChanged } from "rxjs/operators";
+import { debounceTime, distinctUntilChanged,takeUntil } from "rxjs/operators";
 import Point from "ol/geom/Point";
 
 @Component({
@@ -31,6 +31,7 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 	private showGeocoderSubscription: Subscription;
 	private projectSelectedSubscription: Subscription;
 	private userInputSubject = new Subject<string>();
+	private cancelGeocodingRequests$ = new Subject<void>(); // added in #2
 	private autoCompleteSubscription: Subscription;
 
 	@Input() olMap: OlMap;
@@ -45,7 +46,7 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 	private autocompleteDebounceMillis = 500;
 	private geocoderBaseUrl: string = "";
 	private autoComplete = false;
-	private limit: number = 5;
+	private limit: number = 5;	
 
 	isVisible: boolean = false;
 	userInput: string = "";
@@ -91,6 +92,7 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 			this.openLayersService.qgsProjectUrl$.subscribe(
 				(data) => {
 					if (data) {
+						this.cancelGeocodingRequests$.next(); // New line
 						this.reset();
 						this.clientCache.clear(); // Clear previous project's cache
 						this.projectConfig = data;
@@ -211,6 +213,7 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 	private sendGeocodingRequest(params: GeocodingRequestParams) {
 		this.http
 			.get<GeocodingResponse>(this.geocoderBaseUrl, { params: params as any })
+			.pipe(takeUntil(this.cancelGeocodingRequests$)) // added in #2
 			.subscribe(
 				(results) => {
 					const resultItems = results.results ?? [];
@@ -293,6 +296,8 @@ export class GeocoderComponent implements OnInit, OnDestroy {
 	}
 
 	ngOnDestroy(): void {
+    	this.cancelGeocodingRequests$.next();
+    	this.cancelGeocodingRequests$.complete();
 		this.showGeocoderSubscription.unsubscribe();
 		this.projectSelectedSubscription.unsubscribe();
     this.autoCompleteSubscription.unsubscribe();
