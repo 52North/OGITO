@@ -1,5 +1,5 @@
-import { ProjectConfiguration } from "./../config/project-config";
-import { CustomDialogService } from "./../custom-dialog.service";
+import { ProjectConfiguration } from "../config/project-config";
+import { CustomDialogService } from "../custom-dialog.service";
 import {
 	AfterViewInit,
 	Component,
@@ -3817,41 +3817,62 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 		});
 	}
 
+		private escapeHtml(value: unknown): string {
+		return String(value ?? "").replace(/[&<>"']/g, (char) => {
+			const entities: Record<string, string> = {
+				"&": "&amp;",
+				"<": "&lt;",
+				">": "&gt;",
+				'"': "&quot;",
+				"'": "&#39;",
+			};
+
+			return entities[char];
+		});
+	}
+
 	formatHtmlInfoResponse(json: string, layerName: string): string {
 		/*
-    Transform the text response from a WMS request into a more 'friendly' format
-     */
+		Transform the text response from a WMS request into a more 'friendly' format.
+		Escape dynamic values before inserting them into the HTML popup.
+		*/
 		let text = "No features found <br>";
-		if (JSON.parse(json).features.length > 0) {
+		const response = JSON.parse(json);
+
+		if (response.features?.length > 0) {
 			text = "";
-			const feature = JSON.parse(json).features[0];
-			// loop trough the attributes of the first feature
-			const properties = feature.properties;
+			const properties = response.features[0].properties ?? {};
+
+			// Loop through the attributes of the first feature.
 			for (const key in properties) {
 				if (key !== "img") {
-					text = text.concat(
-						"<tr><td>" +
-							this.lableLookUpTable.getLabelForPropertyName(layerName, key) +
-							"</td><td>" +
-							properties[key] +
-							"</td></tr>",
+					const label = this.escapeHtml(
+						this.lableLookUpTable.getLabelForPropertyName(layerName, key),
 					);
+				const value = this.escapeHtml(properties[key]);
+
+				text = text.concat(
+					"<tr><td>" + label + "</td><td>" + value + "</td></tr>",
+				);
 				}
 			}
+
 			if (properties.img) {
-				// the property img exists
-				// visualize img if any  --> document somewhere that we will look for a field called 'img'
+				// The property "img" exists; display the associated image.
 				const folder = AppConstants.userImageFolder;
+				const imagePath = this.escapeHtml(properties.img);
+				const imageUrl = this.escapeHtml(folder + properties.img);
+
 				text = text.concat(
-					'<tr><img class=imgInfo src=" ' +
-						folder +
-						properties.img +
-						'" alt="picture unloadable:' +
-						properties.img +
-						'" ></tr>',
+					'<tr><td colspan="2"><img class="imgInfo" src="' +
+						imageUrl +
+						'" alt="picture unloadable: ' +
+						imagePath +
+					'"></td></tr>',
 				);
 				this.popupImage.nativeElement.src = folder + properties.img;
 			}
+
 			text =
 				"<table class=featureInfoTable>" +
 				"<tr><th>Attribute</th><th>Value</th></tr>" +
@@ -3859,8 +3880,10 @@ export class MapComponent implements OnInit, AfterViewInit, OnDestroy {
 				"</table>" +
 				"</div>";
 		}
+
 		return text;
 	}
+
 
 	startMeasuring(measureType: Type = "LineString") {
 		const source = new VectorSource();
