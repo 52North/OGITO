@@ -4,7 +4,7 @@ import  VectorLayer  from 'ol/layer/Vector';
 import Feature  from 'ol/Feature';
 import { Observable, Subscription } from 'rxjs';
 import { CustomDialogService, EditedFeature } from '../custom-dialog.service';
-import { Component, EventEmitter, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { HttpClient, HttpEvent, HttpEventType } from '@angular/common/http';
 import { AppconfigService } from "../config/appconfig.service";
 import { LabelLutService } from "../config/label-lut.service";
@@ -16,11 +16,13 @@ import { EditLayer } from "../map/map.component";
   templateUrl: './edit-reporting.component.html',
   styleUrls: ['./edit-reporting.component.scss']
 })
-export class EditReportingComponent implements OnInit {
+export class EditReportingComponent implements OnInit, OnDestroy {
 
   @Output() formSubmitted = new EventEmitter<any>();
 
   private subToInitDialog : Subscription;
+  private uploadSub: Subscription = null;
+  private activeDialogId = 0;
   private isVisible: boolean = false;
   private feature : Feature;
   private layer: EditLayer;
@@ -53,6 +55,11 @@ export class EditReportingComponent implements OnInit {
   ngOnInit(): void {
   }
 
+  ngOnDestroy(): void {
+    this.activeDialogId++;
+    this.cancelActiveUpload();
+  }
+
 
   public getVisibility() : boolean {
     return this.isVisible;
@@ -67,6 +74,8 @@ export class EditReportingComponent implements OnInit {
   }
 
   public startDialog(newFeature: EditedFeature): void{
+    this.activeDialogId++;
+    this.cancelActiveUpload();
     this.feature = newFeature.feature;
     this.layer = newFeature.layer;
     this.isVisible = true;
@@ -89,15 +98,23 @@ export class EditReportingComponent implements OnInit {
   }
 
   public submitDialog(){
-
+    if (this.uploadPending) {
+      return;
+    }
 
     if(this.imageFile){ //upload image before submit
-      console.log("start upload of file " + this.imageFile.name)
+      const dialogId = this.activeDialogId;
+      const uploadingFileName = this.imageFile.name;
+      console.log("start upload of file " + uploadingFileName)
       this.uploadPending = true;
-      this.uploadImage(this.imageFile, this.config.getAppConfig().imageUploadService).subscribe(
+      this.uploadProgress = 0;
+      const sub = this.uploadImage(this.imageFile, this.config.getAppConfig().imageUploadService).subscribe(
         resp => {
+          if (dialogId !== this.activeDialogId) {
+            return;
+          }
           if (resp.type === HttpEventType.Response) { //complete
-              console.log("successfully uploaded image " + this.imageFile.name);
+              console.log("successfully uploaded image " + uploadingFileName);
               this.serverImageFileName = this.config.getAppConfig().imageUploadFolder + resp.body["filename"];
 
               this.publishData()
@@ -109,11 +126,29 @@ export class EditReportingComponent implements OnInit {
           }
         },
         err => {
-          console.log("Error while uploading file  " + this.imageFile.name);
+          if (dialogId !== this.activeDialogId) {
+            return;
+          }
+          console.log("Error while uploading file  " + uploadingFileName);
           console.error(err);
           alert("Could not upload image to the server. \n " + err["error"]["error"])
         }
-      ).add(() => {this.uploadPending = false, this.uploadProgress = 0})
+      );
+      sub.add(() => {
+        if (this.uploadSub === sub) {
+          this.uploadSub = null;
+        }
+        if (dialogId !== this.activeDialogId) {
+          return;
+        }
+        this.uploadPending = false;
+        this.uploadProgress = 0;
+      });
+      if (!sub.closed && dialogId === this.activeDialogId) {
+        this.uploadSub = sub;
+      } else if (!sub.closed) {
+        sub.unsubscribe();
+      }
     }else{
       this.publishData()
     }
@@ -169,7 +204,17 @@ export class EditReportingComponent implements OnInit {
     }
   }
 
+  private cancelActiveUpload(): void {
+    if (this.uploadSub) {
+      const sub = this.uploadSub;
+      this.uploadSub = null;
+      sub.unsubscribe();
+    }
+  }
+
   private resetValues(){
+    this.activeDialogId++;
+    this.cancelActiveUpload();
     this.isVisible = false;
     this.feature = null;
     this.layer = null;
